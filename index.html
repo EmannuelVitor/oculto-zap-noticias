@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Oculto-zap · Publicar notícias</title>
+<style>
+  :root { --bg:#11121b; --panel:#191b27; --card:#232533; --line:#30334a; --sel:#403258; --accent:#c0a5ff; --txt:#f6f5ff; --muted:#b1b3c7; --danger:#ef4444; --ok:#22c55e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:640px; margin:0 auto; padding:20px 16px 48px; }
+  h1 { font-size:28px; margin:8px 0 2px; letter-spacing:-.3px; }
+  h1::before { content:""; display:inline-block; width:4px; height:26px; background:var(--accent); margin-right:10px; vertical-align:-3px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, textarea { width:100%; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:12px; padding:12px; font:inherit; }
+  input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  textarea { min-height:150px; resize:vertical; }
+  .row { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+  .count { font-size:12px; color:var(--muted); }
+  button { font:inherit; font-weight:700; border:0; border-radius:12px; padding:12px 18px; cursor:pointer; background:var(--accent); color:#11121b; }
+  button.ghost { background:var(--card); color:var(--txt); border:1px solid var(--line); }
+  button.danger { background:transparent; color:var(--danger); border:1px solid var(--danger); padding:6px 12px; font-size:13px; }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { padding:10px 12px; border-radius:12px; margin:12px 0 0; font-size:14px; }
+  .msg.err { background:#3a1d24; color:#fca5a5; }
+  .msg.ok { background:#16301f; color:#86efac; }
+  .src { color:var(--accent); font-size:12px; }
+  .nt { font-weight:700; font-size:17px; margin:2px 0; }
+  .nb { color:var(--muted); font-size:14px; white-space:pre-wrap; }
+  .head { display:flex; justify-content:space-between; align-items:center; margin:18px 0 8px; }
+  .head h2 { font-size:13px; letter-spacing:1.3px; text-transform:uppercase; color:var(--accent); margin:0; }
+  .hide { display:none; }
+  .who { color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Oculto-zap</h1>
+  <p class="sub">Publicar notícias na Cidade</p>
+
+  <section id="login" class="card">
+    <strong>Entrar como Mestre</strong>
+    <label for="phone">Número de celular</label>
+    <input id="phone" type="tel" inputmode="numeric" autocomplete="username" placeholder="Número da conta do Mestre">
+    <label for="pw">Senha</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:14px"><span class="count">A senha não fica salva nesta página.</span><button id="enter">Entrar</button></div>
+    <div id="loginMsg"></div>
+  </section>
+
+  <section id="app" class="hide">
+    <div class="row" style="margin-bottom:12px"><span class="who" id="who"></span><button class="ghost" id="logout">Sair</button></div>
+
+    <div class="card">
+      <strong>Criar notícia</strong>
+      <label for="title">Título</label>
+      <input id="title" maxlength="120" placeholder="Ex.: Arquivo municipal reabre após queda de energia">
+      <label for="body">Texto</label>
+      <textarea id="body" maxlength="2000" placeholder="O que os jogadores precisam saber"></textarea>
+      <div class="row" style="margin-top:12px"><span class="count" id="count">0 / 2000</span><button id="publish">Publicar</button></div>
+      <div id="pubMsg"></div>
+    </div>
+
+    <div class="card">
+      <div class="src">Prévia · Jornal da Cidade</div>
+      <div class="nt" id="pvTitle">Título da notícia</div>
+      <div class="nb" id="pvBody">O texto aparece aqui, como os jogadores vão ver no app.</div>
+    </div>
+
+    <div class="head"><h2>Já publicadas</h2><button class="ghost" id="reload" style="padding:6px 12px;font-size:13px">Atualizar</button></div>
+    <div id="list"></div>
+  </section>
+</div>
+
+<script>
+const CFG = { url: "https://mlfixxjwfhgkrtifadbz.supabase.co", key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1sZml4eGp3Zmhna3J0aWZhZGJ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4MjAxMDEsImV4cCI6MjExMzM5NjEwMX0.u58pp0TK30o_4rbStk9LH5bXjwNDjhjJTre06_F6YSk" };
+const $ = id => document.getElementById(id);
+let session = null;
+
+function show(el, kind, text) { el.innerHTML = ""; if (!text) return; const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text; el.appendChild(d); }
+
+async function api(path, opts = {}, auth = true) {
+  const headers = { apikey: CFG.key, "Content-Type": "application/json", ...(opts.headers || {}) };
+  if (auth && session) headers.Authorization = "Bearer " + session.access_token;
+  const r = await fetch(CFG.url + path, { ...opts, headers });
+  if (r.status === 401 && auth) { logout(); throw new Error("Sessão expirada. Entre de novo."); }
+  return r;
+}
+
+async function login() {
+  const phone = $("phone").value.replace(/\D/g, ""), pw = $("pw").value;
+  if (phone.length < 8 || !pw) return show($("loginMsg"), "err", "Digite o número e a senha.");
+  $("enter").disabled = true; show($("loginMsg"), "", "");
+  try {
+    const r = await api("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email: phone + "@oculto-zap.app", password: pw }) }, false);
+    const j = await r.json();
+    if (!r.ok) throw new Error("Número ou senha incorretos.");
+    session = { access_token: j.access_token, uid: j.user.id };
+    const p = await (await api("/rest/v1/profiles?id=eq." + session.uid + "&select=display_name,is_admin,is_npc")).json();
+    if (!p[0] || !(p[0].is_admin || p[0].is_npc)) { session = null; throw new Error("Esta conta não é do Mestre, então não pode publicar."); }
+    $("who").textContent = "Entrou como " + p[0].display_name;
+    $("login").classList.add("hide"); $("app").classList.remove("hide");
+    $("pw").value = "";
+    loadList();
+  } catch (e) { show($("loginMsg"), "err", e.message || "Não foi possível entrar."); }
+  $("enter").disabled = false;
+}
+
+function logout() { session = null; $("app").classList.add("hide"); $("login").classList.remove("hide"); $("pw").value = ""; }
+
+async function publish() {
+  const title = $("title").value.trim(), body = $("body").value.trim();
+  if (!title) return show($("pubMsg"), "err", "Dê um título à notícia.");
+  $("publish").disabled = true;
+  try {
+    const r = await api("/rest/v1/news", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ title, body }) });
+    if (!r.ok) throw new Error("Não consegui publicar (" + r.status + "). Confira se rodou o mesa.sql no Supabase.");
+    $("title").value = ""; $("body").value = ""; preview();
+    show($("pubMsg"), "ok", "Notícia publicada. Ela já aparece no app.");
+    loadList();
+  } catch (e) { show($("pubMsg"), "err", e.message); }
+  $("publish").disabled = false;
+}
+
+async function loadList() {
+  const box = $("list"); box.textContent = "Carregando…";
+  try {
+    const r = await api("/rest/v1/news?select=id,title,body,created_at&order=created_at.desc&limit=30");
+    const items = await r.json();
+    box.innerHTML = "";
+    if (!items.length) { box.textContent = "Nenhuma notícia ainda."; return; }
+    for (const n of items) {
+      const c = document.createElement("div"); c.className = "card";
+      const when = new Date(n.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+      const top = document.createElement("div"); top.className = "row";
+      const s = document.createElement("span"); s.className = "src"; s.textContent = "Jornal da Cidade · " + when;
+      const d = document.createElement("button"); d.className = "danger"; d.textContent = "Apagar";
+      d.onclick = async () => { if (!confirm("Apagar a notícia \"" + n.title + "\"?")) return; await api("/rest/v1/news?id=eq." + n.id, { method: "DELETE" }); loadList(); };
+      top.append(s, d);
+      const t = document.createElement("div"); t.className = "nt"; t.textContent = n.title;
+      const b = document.createElement("div"); b.className = "nb"; b.textContent = n.body || "";
+      c.append(top, t, b); box.appendChild(c);
+    }
+  } catch (e) { box.textContent = e.message; }
+}
+
+function preview() {
+  $("pvTitle").textContent = $("title").value.trim() || "Título da notícia";
+  $("pvBody").textContent = $("body").value.trim() || "O texto aparece aqui, como os jogadores vão ver no app.";
+  $("count").textContent = $("body").value.length + " / 2000";
+}
+
+$("enter").onclick = login;
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+$("logout").onclick = logout;
+$("publish").onclick = publish;
+$("reload").onclick = loadList;
+$("title").addEventListener("input", preview);
+$("body").addEventListener("input", preview);
+</script>
+</body>
+</html>
