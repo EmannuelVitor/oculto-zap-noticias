@@ -18,13 +18,42 @@ function el(tag, props = {}, ...kids) {
   e.append(...kids.filter(x => x !== null && x !== undefined && x !== false));
   return e;
 }
+const SVG = "http://www.w3.org/2000/svg";
+function icon(n) {
+  const s = document.createElementNS(SVG, "svg"), u = document.createElementNS(SVG, "use");
+  s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true"); u.setAttribute("href", "#i-" + n);
+  s.append(u); return s;
+}
+const iconBtn = (n, text, onclick, cls = "icon") => el("button", { type: "button", class: cls, title: text, "aria-label": text, onclick }, icon(n));
+
 let toastTimer;
-function toast(t) { $("toast").textContent = t; $("toast").classList.remove("hide"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.add("hide"), 4000); }
+function toast(t) {
+  const box = $("toast"); box.textContent = t;
+  // popover: fica por cima até de um diálogo aberto
+  if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); } else box.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { if (box.hidePopover) box.hidePopover(); else box.style.display = "none"; }, 4000);
+}
 function must({ data, error }) { if (error) throw new Error(error.message); return data; }
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message || "Algo deu errado."); } };
 const fmtPhone = d => String(d || "").replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 const fmtTime = t => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const fmtDate = t => new Date(t).toLocaleDateString("pt-BR");
+const fmtSecs = n => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
+/** Quantos dias de calendário atrás (0 = hoje). */
+const daysAgo = t => { const d = new Date(t), n = new Date(); return Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); };
+function fmtDay(t) {
+  const n = daysAgo(t);
+  if (n === 0) return "Hoje"; if (n === 1) return "Ontem";
+  const year = new Date(t).getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  const s = new Date(t).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year });
+  return s[0].toUpperCase() + s.slice(1);
+}
+function fmtWhen(t) {
+  const n = daysAgo(t);
+  return n <= 0 ? fmtTime(t) : n === 1 ? "Ontem" : n < 7 ? new Date(t).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "") : new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}
+const hex = c => /^#[0-9a-f]{6}$/i.test(c || "") ? c : "#7c3aed";
 const mediaUrl = p => CFG.url + "/storage/v1/object/public/media/" + p;
 const staff = () => !!(S.me && (S.me.is_admin || S.me.is_npc));
 
@@ -41,17 +70,29 @@ const others = cid => (S.members[cid] || []).map(m => m.user_id).filter(i => i !
 const title = c => c.type === "group" ? c.name || "Grupo" : name(others(c.id)[0]);
 const speaker = () => { const c = S.convs[S.cid]; const n = S.speak[S.cid]; return staff() && c && c.type === "group" && n && n !== S.me.id ? n : null; };
 
-function avatar(p, fallback, color) {
-  if (p && p.avatar_path) return el("img", { class: "av", src: mediaUrl(p.avatar_path), alt: "" });
-  const d = el("div", { class: "av" }, (fallback || "?").trim().charAt(0).toUpperCase());
-  d.style.background = /^#[0-9a-f]{6}$/i.test(color || "") ? color : "#7c3aed";
-  return d;
+function avatar(p, fallback, color, group) {
+  const letter = () => {
+    const c = hex(color), [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+    const first = Array.from((fallback || "").trim())[0] || "";
+    // número de telefone não rende inicial: usa o ícone de pessoas
+    const d = el("span", { class: "av", "aria-hidden": "true" }, group || !/\p{L}/u.test(first) ? icon(group ? "group" : "person") : first.toUpperCase());
+    d.style.background = c; d.style.color = r * .299 + g * .587 + b * .114 > 150 ? "#11121b" : "#fff";
+    return d;
+  };
+  if (!p?.avatar_path) return letter();
+  const img = el("img", { class: "av", alt: "", src: mediaUrl(p.avatar_path) });
+  img.onerror = () => img.replaceWith(letter());
+  return img;
 }
+const personAvatar = id => avatar(S.profiles[id], name(id), S.profiles[id]?.color);
+const convAvatar = c => c.type === "group" ? avatar(null, title(c), c.color, true) : personAvatar(others(c.id)[0]);
+const KIND_ICON = { image: "photo", audio: "mic", once: "once", roll: "dice" };
 function preview(m) {
   if (!m) return "Nenhuma mensagem ainda";
   if (m.deleted) return "Mensagem apagada";
   if (m.kind === "image") return "Foto";
   if (m.kind === "audio") return "Áudio";
+  if (m.kind === "once") return "Foto de visualização única";
   return m.body || "";
 }
 
@@ -75,32 +116,43 @@ async function loadBase() {
 }
 
 function renderList() {
-  const box = $("convList"); box.textContent = "";
+  const box = $("convList"), focused = document.activeElement?.dataset?.cid;
+  box.textContent = "";
   const when = c => new Date(S.last[c.id]?.[0]?.created_at || c.created_at).getTime();
   for (const c of Object.values(S.convs).sort((a, b) => when(b) - when(a))) {
-    const mine = (S.members[c.id] || []).find(m => m.user_id === S.me.id);
+    const mine = (S.members[c.id] || []).find(m => m.user_id === S.me.id), last = S.last[c.id]?.[0];
     const unread = (S.last[c.id] || []).filter(m => m.kind !== "system" && m.sender_id !== S.me.id && mine && new Date(m.created_at) > new Date(mine.last_read_at)).length;
-    const other = c.type === "dm" ? S.profiles[others(c.id)[0]] : null;
-    box.append(el("div", { class: "item" + (c.id === S.cid ? " on" : ""), onclick: run(() => openChat(c.id)) },
-      avatar(other, title(c), c.type === "group" ? c.color : other?.color),
-      el("div", { class: "grow" }, el("div", { class: "cut" }, el("strong", {}, title(c))), el("div", { class: "cut muted small" }, preview(S.last[c.id]?.[0]))),
-      unread ? el("span", { class: "badge" }, String(unread)) : null));
+    const from = last && !last.deleted && !["system", "roll"].includes(last.kind) ? last.sender_id === S.me.id ? "Você: " : c.type === "group" ? shortName(last.sender_id) + ": " : "" : "";
+    const b = el("button", { type: "button", class: "conv" + (unread ? " new" : ""), onclick: run(() => openChat(c.id)) },
+      convAvatar(c),
+      el("span", { class: "grow" },
+        el("span", { class: "line" }, el("span", { class: "grow cut strong" }, title(c)), last ? el("time", {}, fmtWhen(last.created_at)) : null),
+        el("span", { class: "line" },
+          el("span", { class: "grow prev" }, last && (last.deleted ? icon("ban") : KIND_ICON[last.kind] ? icon(KIND_ICON[last.kind]) : null), el("span", { class: "cut" }, from + preview(last))),
+          unread ? el("span", { class: "badge", "aria-label": unread + (unread === 1 ? " não lida" : " não lidas") }, unread > 99 ? "99+" : String(unread)) : null)));
+    b.dataset.cid = c.id;
+    if (c.id === S.cid && tab === "chats") b.setAttribute("aria-current", "true");
+    box.append(b);
+    if (focused === c.id) b.focus({ preventScroll: true });
   }
-  if (!box.children.length) box.append(el("div", { class: "item muted" }, "Nenhuma conversa ainda."));
+  if (!box.children.length) box.append(el("div", { class: "blank" }, icon("chat"), el("strong", {}, "Nenhuma conversa ainda"), el("p", {}, "Toque em Nova conversa para começar.")));
 }
+/** Primeiro nome; número de telefone fica inteiro. */
+const shortName = id => { const n = name(id); return /^[(\d]/.test(n) ? n : n.split(" ")[0]; };
 
 async function fetchMsgs(cid, limit = 300) {
   return must(await sb.from("messages").select("*").eq("conversation_id", cid).order("created_at", { ascending: false }).limit(limit)).reverse();
 }
 
 async function openChat(cid) {
-  if (S.cid !== cid) { S.reply = null; $("search").value = ""; $("text").value = ""; }
+  if (S.cid !== cid) { S.reply = null; toggleSearch(false); $("text").value = ""; fitText(); $("mentions").classList.add("hide"); }
   S.cid = cid;
-  S.msgs = await fetchMsgs(cid);
-  S.onceViews = must(await sb.from("message_views").select("*"));
-  $("app").classList.add("open");
-  showPane("chat");
+  const [msgs, views] = [await fetchMsgs(cid), must(await sb.from("message_views").select("*"))];
+  if (S.cid !== cid) return;     // trocou de conversa enquanto carregava
+  S.msgs = msgs; S.onceViews = views;
+  setTab("chats");
   renderChat(true);
+  if (matchMedia("(hover: hover)").matches) $("text").focus({ preventScroll: true });
   await markRead();
   renderList();
 }
@@ -128,81 +180,152 @@ function textWithMentions(m) {
   return box;
 }
 
-function bubble(m, group) {
-  if (m.kind === "system") return el("div", { class: "sys" }, m.body || "");
-  const mine = m.sender_id === S.me.id;
-  const b = el("div", { class: "msg" + (mine ? " mine" : ""), id: "m" + m.id });
-  if (group && !mine) { const who = el("strong", { class: "small" }, name(m.sender_id)); who.style.color = S.profiles[m.sender_id]?.color || ""; b.append(who); }
-  if (m.reply_to && !m.deleted) {
-    const q = S.msgs.find(x => x.id === m.reply_to);
-    b.append(el("div", { class: "quote", onclick: () => $("m" + m.reply_to)?.scrollIntoView({ block: "center" }) },
-      q ? (q.sender_id === S.me.id ? "Você" : name(q.sender_id)) + ": " + preview(q).slice(0, 120) : "Mensagem anterior"));
-  }
-  if (m.deleted) b.append(el("div", { class: "muted" }, "Mensagem apagada"));
-  else if (m.kind === "image") b.append(el("img", { src: mediaUrl(m.media_path), alt: "foto", onclick: () => viewImage(mediaUrl(m.media_path)) }));
-  else if (m.kind === "audio") b.append(el("audio", { controls: true, preload: "none", src: mediaUrl(m.media_path) }));
-  else if (m.kind === "once") {
-    const opened = S.onceViews.some(v => v.message_id === m.id && (mine || v.user_id === S.me.id));
-    if (mine) b.append(el("div", {}, "Visualização única" + (opened ? " · aberta" : "")));
-    else if (opened) b.append(el("div", { class: "muted" }, "Foto já aberta"));
-    else b.append(el("button", { class: "ghost", onclick: run(() => openOnce(m)) }, "Ver uma vez"));
-  } else b.append(textWithMentions(m));
-
-  const meta = el("div", { class: "meta" });
-  if (!m.deleted) {
-    meta.append(el("button", { class: "link", onclick: () => { S.reply = m; renderReply(); $("text").focus(); } }, "Responder"));
-    if (mine || (staff() && S.profiles[m.sender_id]?.is_npc)) meta.append(el("button", { class: "link", onclick: run(() => removeMsg(m)) }, "Apagar"));
-  } else if (staff()) {
-    meta.append(el("button", { class: "link", onclick: run(() => purge(m.id)) }, "Remover"));
-    meta.append(el("button", { class: "link", onclick: run(() => purge(null)) }, "Remover todas"));
-  }
-  meta.append(fmtTime(m.created_at));
-  b.append(meta);
-  return b;
+/** Áudio com controles próprios; o <audio> fica no DOM para parar sozinho quando a conversa fecha. */
+function player(m) {
+  const a = el("audio", { preload: "none", src: mediaUrl(m.media_path) }), secs = Number(m.body) || 0;
+  const total = () => isFinite(a.duration) && a.duration ? a.duration : secs;
+  const time = el("span", { class: "num" }, fmtSecs(secs)), bar = el("input", { type: "range", min: 0, max: 1000, value: 0, "aria-label": "Posição do áudio" });
+  const btn = iconBtn("play", "Tocar áudio", run(async () => {
+    if (!a.paused) return a.pause();
+    document.querySelectorAll("#list audio").forEach(x => x.pause());
+    try { await a.play(); } catch (e) { if (e.name !== "AbortError") throw new Error("Não foi possível tocar este áudio."); }
+  }), "play");
+  const sync = () => {
+    const t = total(); bar.value = t ? a.currentTime / t * 1000 : 0; time.textContent = fmtSecs(a.currentTime || t);
+    const text = a.paused ? "Tocar áudio" : "Pausar áudio"; btn.replaceChildren(icon(a.paused ? "play" : "pause")); btn.title = text; btn.setAttribute("aria-label", text);
+  };
+  a.onplay = a.onpause = a.ontimeupdate = sync; a.onended = () => { a.currentTime = 0; sync(); };
+  bar.oninput = () => { const t = total(); if (t) a.currentTime = bar.value / 1000 * t; };
+  return el("div", { class: "audio" }, btn, bar, time, a);
 }
 
+function rollBody(m) {
+  const box = el("div", { class: "roll" }, icon("dice")), hit = /^([^]*\] = )(-?\d+)([^]*)$/.exec(m.body || "");
+  box.append(hit ? el("div", { class: "text" }, hit[1], el("b", {}, hit[2]), hit[3]) : textWithMentions(m));
+  return box;
+}
+
+const canDelete = m => m.sender_id === S.me.id || (staff() && S.profiles[m.sender_id]?.is_npc);
+const onceOpened = m => S.onceViews.some(v => v.message_id === m.id && (m.sender_id === S.me.id || v.user_id === S.me.id));
+
+function bubble(m, group, first) {
+  if (m.kind === "system") return el("div", { class: "sys" }, m.body || "");
+  const mine = m.sender_id === S.me.id, pic = m.kind === "image" && !m.deleted;
+  const b = el("div", { class: "bub" + (pic ? " pic" : "") });
+  if (group && !mine && first) { const who = el("div", { class: "from" }, name(m.sender_id)); who.style.color = `color-mix(in srgb, ${hex(S.profiles[m.sender_id]?.color)} 55%, white)`; b.append(who); }
+  if (m.reply_to && !m.deleted) {
+    const q = S.msgs.find(x => x.id === m.reply_to);
+    b.append(el("button", { type: "button", class: "quote", title: "Ir para a mensagem respondida", onclick: () => jumpTo(m.reply_to) },
+      q ? el("b", {}, q.sender_id === S.me.id ? "Você" : name(q.sender_id)) : null, el("span", {}, q ? preview(q).slice(0, 160) : "Mensagem anterior")));
+  }
+  if (m.deleted) b.append(el("span", { class: "gone" }, icon("ban"), "Mensagem apagada"));
+  else if (pic) b.append(el("button", { type: "button", class: "shot", "aria-label": "Ampliar foto", onclick: () => viewImage(mediaUrl(m.media_path)) }, el("img", { alt: "Foto enviada por " + (mine ? "você" : name(m.sender_id)), src: mediaUrl(m.media_path) })));
+  else if (m.kind === "audio") b.append(player(m));
+  else if (m.kind === "once") {
+    const opened = onceOpened(m);
+    if (mine) b.append(el("span", { class: "once" }, icon("once"), "Visualização única" + (opened ? " · aberta" : "")));
+    else if (opened) b.append(el("span", { class: "gone" }, icon("once"), "Foto já aberta"));
+    else b.append(el("button", { type: "button", class: "soft", onclick: run(() => openOnce(m)) }, icon("once"), "Ver foto uma vez"));
+  } else if (m.kind === "roll") b.append(rollBody(m));
+  else b.append(textWithMentions(m));
+  b.append(el("time", { class: "meta", title: new Date(m.created_at).toLocaleString("pt-BR") }, fmtTime(m.created_at)));
+
+  const acts = el("div", { class: "acts" });
+  if (!m.deleted) {
+    acts.append(iconBtn("reply", "Responder", () => { S.reply = m; renderReply(); $("text").focus(); }));
+    if (canDelete(m)) acts.append(iconBtn("trash", "Apagar", run(() => removeMsg(m))));
+  } else if (staff()) {
+    acts.append(iconBtn("trash", "Remover registro", run(() => purge(m.id))), iconBtn("broom", "Remover todos os registros apagados", run(() => purge(null))));
+  }
+  const row = el("div", { class: "msg" + (mine ? " mine" : "") + (first ? " first" : ""), id: "m" + m.id, tabIndex: -1 },
+    group && !mine ? el("div", { class: "gut" }, first ? personAvatar(m.sender_id) : null) : null, b, acts.children.length ? acts : null);
+  acts.querySelectorAll("button").forEach(x => x.tabIndex = -1);
+  return row;
+}
+
+/** Rola só a lista; scrollIntoView também rolaria a página inteira. */
+function jumpTo(id) {
+  const row = $("m" + id), box = $("msgs");
+  if (!row) return toast("Essa mensagem não está carregada aqui.");
+  const r = row.getBoundingClientRect(), v = box.getBoundingClientRect();
+  box.scrollTop += r.top - v.top - Math.max(0, (v.height - r.height) / 2);
+  lastTop = box.scrollTop; stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80; showToEnd();
+  row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+}
+
+let stick = true, fresh = 0;     // colado no fim da conversa / mensagens novas abaixo
+function stickToEnd() { if (stick) $("msgs").scrollTop = $("msgs").scrollHeight; showToEnd(); }
+function showToEnd() {
+  if (stick) fresh = 0;
+  $("toEnd").classList.toggle("hide", stick); $("fresh").classList.toggle("hide", !fresh); $("fresh").textContent = fresh;
+}
+
+/* As bolhas que não mudaram são reaproveitadas: áudio tocando, foco e rolagem sobrevivem às atualizações. */
+let rows = new Map();
 function renderChat(toEnd) {
   const c = S.convs[S.cid];
   if (!c) return closeChat();
-  const group = c.type === "group", box = $("msgs");
-  const nearEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const group = c.type === "group", box = $("list");
   $("chatTitle").textContent = title(c);
-  $("chatSub").textContent = group ? (S.members[c.id] || []).map(m => m.user_id === S.me.id ? "Você" : name(m.user_id)).join(", ") : "";
+  $("chatAv").replaceChildren(convAvatar(c));
+  const other = group ? null : S.profiles[others(c.id)[0]], phone = other && fmtPhone(other.username);
+  $("chatSub").textContent = group ? (S.members[c.id] || []).map(m => m.user_id === S.me.id ? "Você" : name(m.user_id)).join(", ") : phone && phone !== title(c) ? (other.is_npc ? "NPC · " : "") + phone : "";
+  $("chatSub").classList.toggle("hide", !$("chatSub").textContent);
   $("expTxt").classList.toggle("hide", !master); $("expJson").classList.toggle("hide", !master);
-  const q = $("search").value.trim().toLowerCase();
-  box.textContent = "";
-  let day = "";
+
+  const q = $("search").value.trim().toLowerCase(), next = new Map(), nodes = [];
+  const put = (key, sig, build) => { const old = rows.get(key), node = old?.sig === sig ? old.node : build(); next.set(key, { sig, node }); nodes.push(node); };
+  let day = "", prev = null, count = 0;
   for (const m of S.msgs) {
     if (q && (m.deleted || !["text", "roll"].includes(m.kind) || !(m.body || "").toLowerCase().includes(q))) continue;
-    if (fmtDate(m.created_at) !== day) { day = fmtDate(m.created_at); box.append(el("div", { class: "day" }, day)); }
-    box.append(bubble(m, group));
+    count++;
+    if (fmtDate(m.created_at) !== day) { day = fmtDate(m.created_at); prev = null; const d = fmtDay(m.created_at); put("dia " + day, d, () => el("div", { class: "day" }, d)); }
+    const first = !prev || prev.kind === "system" || prev.sender_id !== m.sender_id || new Date(m.created_at) - new Date(prev.created_at) > 5 * 60000;
+    const p = S.profiles[m.sender_id], r = m.reply_to && S.msgs.find(x => x.id === m.reply_to);
+    const sig = JSON.stringify([c.id, S.me.id, staff(), m, first, name(m.sender_id), p?.color, p?.avatar_path, p?.is_npc, r && [name(r.sender_id), preview(r)], (m.mentions || []).map(label), m.kind === "once" && onceOpened(m)]);
+    put(m.id, sig, () => bubble(m, group, first));
+    prev = m;
   }
-  if (toEnd || nearEnd) box.scrollTop = box.scrollHeight;
-  renderSpeaker(c); renderReply();
+  if (!count) put("vazio", q, () => el("div", { class: "blank" }, icon(q ? "search" : "chat"), el("strong", {}, q ? "Nada encontrado" : "Nenhuma mensagem ainda"), el("p", {}, q ? "Tente outra palavra." : "Escreva a primeira mensagem desta conversa.")));
+  rows = next;
+  const keep = new Set(nodes);
+  for (const n of [...box.childNodes]) if (!keep.has(n)) n.remove();
+  nodes.forEach((n, i) => { if (box.childNodes[i] !== n) box.insertBefore(n, box.childNodes[i] || null); });
+  if (!box.querySelector('.msg[tabindex="0"]')) { const l = box.querySelectorAll(".msg"); if (l.length) l[l.length - 1].tabIndex = 0; }
+  $("found").textContent = q ? count + (count === 1 ? " resultado" : " resultados") : "";
+  if (toEnd) stick = true;
+  stickToEnd(); renderSpeaker(c); renderReply();
 }
 
 function renderReply() {
   $("replying").classList.toggle("hide", !S.reply);
-  $("replyText").textContent = S.reply ? "Respondendo " + name(S.reply.sender_id) + ": " + preview(S.reply).slice(0, 80) : "";
+  $("replyWho").textContent = S.reply ? "Respondendo " + (S.reply.sender_id === S.me.id ? "a você" : name(S.reply.sender_id)) : "";
+  $("replyText").textContent = S.reply ? preview(S.reply).slice(0, 160) : "";
 }
 
+let speakerSig = "";
 function renderSpeaker(c) {
-  const bar = $("speaker"); bar.textContent = "";
-  bar.classList.toggle("hide", !staff());
+  const bar = $("chips");
+  $("speaker").classList.toggle("hide", !staff());
   if (!staff()) return;
   const group = c.type === "group", other = group ? null : others(c.id)[0];
   const current = speaker() || S.me.id;
-  const chip = (text, on, fn) => bar.append(el("button", { class: "ghost" + (on ? " on" : ""), onclick: run(fn) }, text));
-  bar.append(el("span", { class: "muted small" }, "Falar como"));
-  chip(S.me.is_npc ? S.me.display_name : "Eu", current === S.me.id, () => { delete S.speak[c.id]; renderChat(); });
-  if (master && sb !== main) chip("Mestre", false, () => changeIdentity(null, group ? c.id : null, other));
-  Object.values(S.profiles).filter(p => p.is_npc && p.id !== S.me.id && p.id !== other)
-    .sort((a, b) => a.display_name.localeCompare(b.display_name))
-    .forEach(p => chip(p.display_name, current === p.id, () => {
-      if (group) { S.speak[c.id] = p.id; renderChat(); return; }
-      if (!master) throw new Error("Entre com a conta do Mestre para trocar de NPC no privado.");
-      return changeIdentity(p.id, null, other);
-    }));
+  const npcs = Object.values(S.profiles).filter(p => p.is_npc && p.id !== S.me.id && p.id !== other).sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const sig = JSON.stringify([c.id, current, S.me.id, master, npcs.map(p => [p.id, p.display_name, p.color, p.avatar_path])]);
+  if (sig === speakerSig) return;
+  const same = speakerSig && JSON.parse(speakerSig)[0] === c.id, left = same ? bar.scrollLeft : 0, hadFocus = bar.contains(document.activeElement);
+  speakerSig = sig; bar.textContent = "";
+  const chip = (p, text, on, fn) => bar.append(el("button", { type: "button", class: "chip", title: text, "aria-pressed": String(on), onclick: run(fn) }, avatar(p, p.display_name, p.color), el("span", { class: "cut" }, text)));
+  chip(S.me, S.me.is_npc ? S.me.display_name : "Eu", current === S.me.id, () => { delete S.speak[c.id]; renderChat(); });
+  if (master && sb !== main) chip({ display_name: "Mestre", color: "#c0a5ff" }, "Mestre", false, () => changeIdentity(null, group ? c.id : null, other));
+  npcs.forEach(p => chip(p, p.display_name, current === p.id, () => {
+    if (group) { S.speak[c.id] = p.id; renderChat(); return; }
+    if (!master) throw new Error("Entre com a conta do Mestre para trocar de NPC no privado.");
+    return changeIdentity(p.id, null, other);
+  }));
+  const on = bar.querySelector("[aria-pressed=true]"), x = on.offsetLeft - bar.offsetLeft;
+  bar.scrollLeft = x < left || x + on.offsetWidth > left + bar.clientWidth ? x - 40 : left;
+  if (hadFocus) on.focus({ preventScroll: true });
 }
 
 /* --------------------------------------------------------------------- envio */
@@ -218,9 +341,9 @@ async function post(kind, body, media, mentions = []) {
 
 function addMsg(m) {
   if (m.conversation_id === S.cid) {
-    const i = S.msgs.findIndex(x => x.id === m.id);
-    if (i >= 0) S.msgs[i] = m; else S.msgs.push(m);
-    renderChat();
+    const i = S.msgs.findIndex(x => x.id === m.id), mine = m.sender_id === S.me.id || m.sender_id === speaker();
+    if (i >= 0) S.msgs[i] = m; else { S.msgs.push(m); if (!stick && !mine) fresh++; }
+    renderChat(i < 0 && mine);
   }
   const l = (S.last[m.conversation_id] ||= []);
   const j = l.findIndex(x => x.id === m.id);
@@ -246,9 +369,9 @@ async function sendText() {
   if (!t || !S.cid) return;
   const rolled = roll(t);
   const mentions = !rolled && S.convs[S.cid].type === "group" ? others(S.cid).filter(id => t.toLowerCase().includes("@" + label(id).toLowerCase())) : [];
-  $("text").value = "";
+  $("text").value = ""; fitText(); $("mentions").classList.add("hide");
   try { await post(rolled ? "roll" : "text", rolled || t, null, mentions); }
-  catch (e) { $("text").value = t; throw e; }
+  catch (e) { $("text").value = t; fitText(); throw e; }
 }
 
 async function upload(bucket, blob, ext) {
@@ -270,23 +393,38 @@ async function sendPhoto(file) {
   $("once").checked = false;
 }
 
-let recorder = null;
-async function toggleRecord() {
-  if (recorder) { recorder.stop(); return; }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
-  const chunks = [], started = Date.now(), cid = S.cid;
-  recorder = new MediaRecorder(stream, { mimeType: type });
-  recorder.ondataavailable = e => chunks.push(e.data);
-  recorder.onstop = run(async () => {
-    stream.getTracks().forEach(t => t.stop()); recorder = null; $("mic").textContent = "Áudio";
-    const secs = Math.round((Date.now() - started) / 1000);
-    if (secs < 1) return toast("Áudio muito curto");
-    if (S.cid !== cid) return toast("Áudio descartado: você trocou de conversa.");
-    await post("audio", String(secs), await upload("media", new Blob(chunks, { type }), type === "audio/mp4" ? "m4a" : "webm"));
-  });
-  recorder.start(); $("mic").textContent = "Parar e enviar";
+let recorder = null, recBusy = false, recTimer;
+function showRecording(on) {
+  $("composer").classList.toggle("hide", on); $("recording").classList.toggle("hide", !on);
+  clearInterval(recTimer);
 }
+async function startRecord() {
+  if (recorder || recBusy) return;
+  recBusy = true;
+  try {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { throw new Error("Não foi possível usar o microfone. Confira a permissão do navegador."); }
+    const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
+    const chunks = [], started = Date.now(), cid = S.cid;
+    recorder = new MediaRecorder(stream, { mimeType: type });
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = run(async () => {
+      const discard = recorder.discard;
+      stream.getTracks().forEach(t => t.stop()); recorder = null; showRecording(false);
+      if (discard) return;
+      const secs = Math.round((Date.now() - started) / 1000);
+      if (secs < 1) return toast("Áudio muito curto");
+      if (S.cid !== cid) return toast("Áudio descartado: você trocou de conversa.");
+      toast("Enviando áudio…");
+      await post("audio", String(secs), await upload("media", new Blob(chunks, { type }), type === "audio/mp4" ? "m4a" : "webm"));
+    });
+    recorder.start(); showRecording(true);
+    const tick = () => $("recTime").textContent = fmtSecs((Date.now() - started) / 1000);
+    tick(); recTimer = setInterval(tick, 500); $("recSend").focus();
+  } finally { recBusy = false; }
+}
+function stopRecord(discard) { if (recorder && recorder.state !== "inactive") { recorder.discard = discard; recorder.stop(); } }
 
 async function openOnce(m) {
   const path = must(await sb.rpc("open_once", { mid: m.id }));
@@ -297,13 +435,13 @@ async function openOnce(m) {
 }
 
 async function removeMsg(m) {
-  if (!confirm("Apagar esta mensagem para todos?")) return;
+  if (!await ask("Apagar esta mensagem para todos?", "Apagar")) return;
   must(await sb.from("messages").update({ deleted: true }).eq("id", m.id));
   addMsg({ ...m, deleted: true, body: null, media_path: null });
 }
 
 async function purge(id) {
-  if (!id && !confirm("Remover de vez todos os registros apagados desta conversa?")) return;
+  if (!id && !await ask("Remover de vez todos os registros apagados desta conversa?", "Remover")) return;
   let q = sb.from("messages").delete().eq("conversation_id", S.cid).eq("deleted", true);
   if (id) q = q.eq("id", id);
   must(await q);
@@ -312,55 +450,96 @@ async function purge(id) {
 }
 
 /* ------------------------------------------------------------------ diálogos */
-function dialog(titleText, ...kids) {
-  const d = $("dlg"); d.textContent = ""; d.onclose = null;
-  d.append(el("h3", {}, titleText), ...kids, el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => d.close() }, "Fechar")));
+function dialog(titleText, kids, foot) {
+  const d = $("dlg"); d.textContent = ""; d.onclose = null; d.className = "";
+  d.append(el("div", { class: "dhead" }, el("h2", { class: "grow", id: "dlgTitle", tabIndex: -1 }, titleText), iconBtn("x", "Fechar", () => d.close())),
+    el("div", { class: "dbody" }, ...kids.filter(Boolean)));
+  if (foot) d.append(el("div", { class: "dfoot" }, ...foot));
   if (!d.open) d.showModal();
+  $("dlgTitle").focus();
 }
-function viewImage(src, onClose) { dialog("Foto", el("img", { class: "full", src, alt: "" })); if (onClose) $("dlg").onclose = () => { $("dlg").textContent = ""; onClose(); }; }
+/** Confirmação com a cara do site; resolve true só no botão de ação. */
+function ask(text, action) {
+  const d = $("ask"); $("askText").textContent = text; $("askYes").textContent = action;
+  return new Promise(done => {
+    $("askYes").onclick = () => { done(true); d.close(); };
+    $("askNo").onclick = () => { done(false); d.close(); };
+    d.onclose = () => { if (!d.open) done(false); };     // Esc
+    d.showModal(); $("askNo").focus();
+  });
+}
+function viewImage(src, onClose) {
+  const d = $("dlg");
+  dialog("Foto", [el("img", { src, alt: "Foto ampliada" })]); d.classList.add("media");
+  if (onClose) d.onclose = () => { if (d.open) return; d.onclose = null; d.textContent = ""; onClose(); };
+}
 const people = () => Object.values(S.profiles).filter(p => p.id !== S.me.id && (!p.is_npc || staff())).sort((a, b) => name(a.id).localeCompare(name(b.id)));
-const personRow = (p, ...right) => el("div", { class: "row" }, avatar(p, name(p.id), p.color), el("div", { class: "grow" }, el("div", {}, name(p.id)), el("div", { class: "muted small" }, fmtPhone(p.username))), ...right);
+/** kind: "button" abre algo, "label" marca uma caixa, "div" só mostra. */
+const personRow = (kind, p, props, ...right) => el(kind, { class: "person", ...props }, personAvatar(p.id),
+  el("span", { class: "grow" }, el("span", { class: "cut" }, name(p.id)), el("span", { class: "cut muted small" }, fmtPhone(p.username))), staff() && p.is_npc ? el("span", { class: "tag" }, "NPC") : null, ...right);
+/** Campo que filtra as linhas pelo nome ou número. */
+function filterRows(input, list, nodes) {
+  input.oninput = () => {
+    const t = input.value.trim().toLowerCase(), digits = t.replace(/\D/g, "");
+    list.forEach((p, i) => nodes[i].classList.toggle("hide", !(name(p.id).toLowerCase().includes(t) || (digits && p.username.includes(digits)))));
+  };
+}
 
 async function startDm(id) {
   const cid = must(await sb.rpc("get_or_create_dm", { other: id }));
   await refresh(); $("dlg").close(); await openChat(cid);
 }
 function newChatDialog() {
-  const num = el("input", { type: "text", placeholder: "Número do contato" });
-  dialog("Nova conversa",
-    el("div", { class: "row" }, num, el("button", { onclick: run(async () => {
-      const u = num.value.replace(/\D/g, "");
-      const p = Object.values(S.profiles).find(x => x.username === u);
-      if (!p || p.id === S.me.id) throw new Error("Número não encontrado.");
-      await startDm(p.id);
-    }) }, "Abrir")),
-    ...people().map(p => personRow(p, el("button", { class: "ghost", onclick: run(() => startDm(p.id)) }, "Conversar"))));
+  const list = people(), nodes = list.map(p => personRow("button", p, { type: "button", onclick: run(() => startDm(p.id)) }));
+  const num = el("input", { type: "text", placeholder: "Nome ou número", "aria-label": "Nome ou número do contato", autocomplete: "off" });
+  const open = run(async () => {
+    const u = num.value.replace(/\D/g, "");
+    const p = Object.values(S.profiles).find(x => x.username === u);
+    if (!p || p.id === S.me.id) throw new Error("Número não encontrado.");
+    await startDm(p.id);
+  });
+  filterRows(num, list, nodes);
+  num.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); open(); } };
+  dialog("Nova conversa", [el("div", { class: "row" }, num, el("button", { type: "button", class: "primary", onclick: open }, "Abrir número")), ...nodes]);
+  num.focus();
 }
 function picker(list) {
-  const rows = list.map(p => { const box = el("input", { type: "checkbox", value: p.id }); return { box, row: personRow(p, box) }; });
-  return { rows: rows.map(r => r.row), ids: () => rows.filter(r => r.box.checked).map(r => r.box.value) };
+  const items = list.map(p => { const box = el("input", { type: "checkbox", value: p.id }); return { box, row: personRow("label", p, {}, box) }; });
+  const nodes = items.map(r => r.row), find = el("input", { type: "text", placeholder: "Filtrar pessoas", "aria-label": "Filtrar pessoas", autocomplete: "off" });
+  filterRows(find, list, nodes);
+  return { rows: list.length > 7 ? [el("div", { class: "row" }, find), ...nodes] : nodes, ids: () => items.filter(r => r.box.checked).map(r => r.box.value) };
 }
 function newGroupDialog() {
-  const nm = el("input", { type: "text", placeholder: "Nome do grupo", maxLength: 60 });
+  const nm = el("input", { type: "text", placeholder: "Nome do grupo", "aria-label": "Nome do grupo", maxLength: 60, autocomplete: "off" });
   const pick = picker(people());
-  dialog("Novo grupo", nm, ...pick.rows, el("button", { onclick: run(async () => {
+  dialog("Novo grupo", [el("div", { class: "row" }, nm), el("h3", {}, "Participantes"), ...pick.rows], [el("button", { type: "button", class: "primary", onclick: run(async () => {
     if (!nm.value.trim()) throw new Error("Dê um nome ao grupo.");
     const cid = must(await sb.rpc("create_group", { gname: nm.value.trim(), member_ids: pick.ids() }));
     await refresh(); $("dlg").close(); await openChat(cid);
-  }) }, "Criar grupo"));
+  }) }, "Criar grupo")]);
+  nm.focus();
 }
 function infoDialog() {
   const c = S.convs[S.cid];
-  if (c.type !== "group") { const p = S.profiles[others(c.id)[0]]; return dialog("Contato", p ? personRow(p) : "", el("p", { class: "muted" }, p?.bio || "")); }
-  const admin = (S.members[c.id] || []).some(m => m.user_id === S.me.id && m.role === "admin");
-  const inside = new Set((S.members[c.id] || []).map(m => m.user_id));
+  if (c.type !== "group") {
+    const p = S.profiles[others(c.id)[0]];
+    return dialog("Contato", [p ? el("div", { class: "profile" }, personAvatar(p.id), el("strong", {}, name(p.id)), name(p.id) !== fmtPhone(p.username) ? el("span", { class: "muted" }, fmtPhone(p.username)) : null, staff() && p.is_npc ? el("span", { class: "tag" }, "NPC") : null, p.bio ? el("p", {}, p.bio) : null) : null]);
+  }
+  const members = S.members[c.id] || [];
+  const admin = members.some(m => m.user_id === S.me.id && m.role === "admin");
+  const inside = new Set(members.map(m => m.user_id));
   const pick = picker(people().filter(p => !inside.has(p.id)));
   const after = async () => { await refresh(); if (S.convs[c.id]) { renderChat(); infoDialog(); } else { $("dlg").close(); closeChat(); } };
-  dialog(c.name || "Grupo",
-    ...(S.members[c.id] || []).map(m => S.profiles[m.user_id]).filter(Boolean).map(p => personRow(p,
-      admin && p.id !== S.me.id ? el("button", { class: "ghost", onclick: run(async () => { if (!confirm("Remover " + name(p.id) + " do grupo?")) return; must(await sb.rpc("remove_member", { cid: c.id, uid: p.id })); await after(); }) }, "Remover") : null)),
-    ...(admin && pick.rows.length ? [el("h4", {}, "Adicionar pessoas"), ...pick.rows, el("button", { onclick: run(async () => { if (!pick.ids().length) return; must(await sb.rpc("add_members", { cid: c.id, ids: pick.ids() })); await after(); }) }, "Adicionar")] : []),
-    el("div", { class: "row" }, el("button", { class: "ghost", onclick: run(async () => { if (!confirm("Sair deste grupo?")) return; must(await sb.rpc("leave_group", { cid: c.id })); await after(); }) }, "Sair do grupo")));
+  dialog("Dados do grupo", [
+    el("div", { class: "profile" }, convAvatar(c), el("strong", {}, title(c)), el("span", { class: "muted small" }, members.length + (members.length === 1 ? " participante" : " participantes"))),
+    ...members.filter(m => S.profiles[m.user_id]).map(m => { const p = S.profiles[m.user_id]; return personRow("div", p, {},
+      m.role === "admin" ? el("span", { class: "tag" }, "Admin") : null,
+      admin && p.id !== S.me.id ? iconBtn("x", "Remover " + name(p.id) + " do grupo", run(async () => { if (!await ask("Remover " + name(p.id) + " do grupo?", "Remover")) return; must(await sb.rpc("remove_member", { cid: c.id, uid: p.id })); await after(); })) : null); }),
+    ...(admin && pick.rows.length ? [el("h3", {}, "Adicionar pessoas"), ...pick.rows] : []),
+  ], [
+    el("button", { type: "button", class: "soft warn", onclick: run(async () => { if (!await ask("Sair deste grupo?", "Sair")) return; must(await sb.rpc("leave_group", { cid: c.id })); await after(); }) }, icon("logout"), "Sair do grupo"),
+    admin && pick.rows.length ? el("button", { type: "button", class: "primary", onclick: run(async () => { if (!pick.ids().length) return toast("Marque quem você quer adicionar."); must(await sb.rpc("add_members", { cid: c.id, ids: pick.ids() })); await after(); }) }, "Adicionar") : null,
+  ].filter(Boolean));
 }
 
 /* ---------------------------------------------------------------- exportação */
@@ -411,23 +590,31 @@ async function exportChat(format) {
 async function loadNews() {
   const items = must(await sb.from("news").select("*").order("created_at", { ascending: false }).limit(50));
   const box = $("newsList"); box.textContent = "";
-  for (const n of items) box.append(el("div", { class: "card" },
-    el("div", { class: "row" }, el("span", { class: "grow small mention" }, (n.source || "Jornal da Cidade") + " · " + fmtDate(n.created_at) + (new Date(n.created_at) > new Date() ? " (agendada)" : "")),
-      el("button", { class: "link", onclick: run(async () => { if (!confirm("Apagar a notícia \"" + n.title + "\"?")) return; must(await sb.from("news").delete().eq("id", n.id)); await loadNews(); }) }, "Apagar")),
-    el("strong", {}, n.title), el("div", { class: "muted" }, n.body || "")));
+  for (const n of items) box.append(el("article", { class: "card story" },
+    el("div", { class: "row" }, el("span", { class: "grow small" }, (n.source || "Jornal da Cidade") + " · " + fmtDate(n.created_at) + (new Date(n.created_at) > new Date() ? " (agendada)" : "")),
+      iconBtn("trash", "Apagar notícia", run(async () => { if (!await ask("Apagar a notícia \"" + n.title + "\"?", "Apagar")) return; must(await sb.from("news").delete().eq("id", n.id)); await loadNews(); }))),
+    el("h4", {}, n.title), n.body ? el("p", {}, n.body) : null));
+  if (!items.length) box.append(el("div", { class: "blank" }, icon("news"), el("strong", {}, "Nenhuma notícia publicada")));
 }
 async function publish() {
   const t = $("title").value.trim();
   if (!t) throw new Error("Dê um título à notícia.");
-  must(await sb.from("news").insert({ title: t, body: $("body").value.trim() }));
+  $("publish").disabled = true;
+  try { must(await sb.from("news").insert({ title: t, body: $("body").value.trim() })); } finally { $("publish").disabled = false; }
   $("title").value = ""; $("body").value = ""; toast("Notícia publicada."); await loadNews();
 }
 
 /* ----------------------------------------------------------- sessão e telas */
-function showPane(which) {
-  for (const id of ["empty", "chat", "news"]) $(id).classList.toggle("hide", id !== which);
+let tab = "chats";
+/** Mostra a seção certa e mantém botões, lista e tela estreita de acordo. */
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === t) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  const pane = t === "news" ? "news" : S.cid ? "chat" : "empty";
+  for (const id of ["empty", "chat", "news"]) $(id).classList.toggle("hide", id !== pane);
+  $("app").classList.toggle("open", pane !== "empty");
 }
-function closeChat() { S.cid = null; $("app").classList.remove("open"); showPane("empty"); renderList(); }
+function closeChat() { S.cid = null; $("list").textContent = ""; rows = new Map(); setTab(tab); renderList(); }
 
 async function refresh() { await loadBase(); renderList(); }
 
@@ -452,8 +639,11 @@ async function enterApp() {
   if (sb === main) master = !!S.me.is_admin;
   $("login").classList.add("hide"); $("app").classList.remove("hide");
   $("who").textContent = S.me.display_name;
-  $("newsTab").classList.toggle("hide", !staff());
-  closeChat(); subscribe();
+  $("whoSub").textContent = S.me.is_npc ? "NPC · " + fmtPhone(S.me.username) : S.me.is_admin ? "Mestre" : fmtPhone(S.me.username);
+  $("meAv").replaceChildren(avatar(S.me, S.me.display_name, S.me.color));
+  $("tabs").classList.toggle("hide", !staff());
+  $("asMaster").classList.toggle("hide", !(master && sb !== main));
+  tab = "chats"; closeChat(); subscribe();
 }
 
 /** Conversa privada como NPC: entra na conta dele (só nesta aba, só na memória). null = volta ao Mestre. */
@@ -475,14 +665,14 @@ async function changeIdentity(npcId, groupId, dmWith) {
 async function login(ev) {
   ev.preventDefault();
   const phone = $("phone").value.replace(/\D/g, ""), password = $("pw").value;
-  $("loginMsg").textContent = ""; $("enter").disabled = true;
+  $("loginMsg").textContent = ""; $("enter").disabled = true; $("enter").textContent = "Entrando…";
   try {
     const { error } = await main.auth.signInWithPassword({ email: phone + "@oculto-zap.app", password });
     if (error) throw new Error("Número ou senha incorretos.");
     $("pw").value = "";
     sb = main; await enterApp();
   } catch (e) { $("loginMsg").textContent = e.message; }
-  $("enter").disabled = false;
+  $("enter").disabled = false; $("enter").textContent = "Entrar";
 }
 
 async function logout() {
@@ -500,37 +690,139 @@ function suggestMentions() {
   const list = typed === null || typed.length > 30 || typed.includes("\n") || S.convs[S.cid]?.type !== "group" ? []
     : others(S.cid).filter(id => label(id).toLowerCase().includes(typed.toLowerCase()));
   box.classList.toggle("hide", !list.length);
-  for (const id of list) box.append(el("div", { class: "item", onclick: () => {
+  list.forEach((id, i) => box.append(el("button", { type: "button", class: "pick", role: "option", tabIndex: -1, "aria-selected": String(i === 0), onclick: () => {
     const start = t.value.slice(0, at) + "@" + label(id) + " ";
-    t.value = start + t.value.slice(head.length); box.classList.add("hide"); t.focus(); t.setSelectionRange(start.length, start.length);
-  } }, label(id)));
+    t.value = start + t.value.slice(head.length); box.classList.add("hide"); fitText(); t.focus(); t.setSelectionRange(start.length, start.length);
+  } }, personAvatar(id), el("span", { class: "grow" }, el("span", { class: "cut" }, label(id)), name(id) !== label(id) ? el("span", { class: "cut muted small" }, name(id)) : null))));
+}
+/** Setas, Enter, Tab e Esc na lista de marcação. Devolve true se tratou a tecla. */
+function mentionKey(e) {
+  const box = $("mentions"), all = [...box.children];
+  if (box.classList.contains("hide") || !all.length) return false;
+  let i = all.findIndex(x => x.getAttribute("aria-selected") === "true");
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    all[i].setAttribute("aria-selected", "false"); i = (i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length;
+    const o = all[i]; o.setAttribute("aria-selected", "true");
+    box.scrollTop = Math.min(o.offsetTop - 6, Math.max(box.scrollTop, o.offsetTop + o.offsetHeight + 6 - box.clientHeight));
+  } else if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) all[i].click();
+  else if (e.key === "Escape") box.classList.add("hide");
+  else return false;
+  e.preventDefault(); return true;
+}
+/** Altura do campo acompanha o texto; sem texto o botão redondo é o microfone. */
+function fitText() {
+  const t = $("text"), full = !!t.value.trim();
+  t.style.height = "";
+  if (t.value) { t.style.height = t.scrollHeight + "px"; t.style.overflowY = t.scrollHeight > t.clientHeight + 1 ? "auto" : ""; }
+  $("send").classList.toggle("hide", !full); $("mic").classList.toggle("hide", full);
+}
+function toggleSearch(on) {
+  $("searchBar").classList.toggle("hide", !on); $("searchBtn").setAttribute("aria-expanded", String(on));
+  if (on) return $("search").focus();
+  if ($("search").value) { $("search").value = ""; if (S.cid) renderChat(true); }
+}
+function toggleMenu(on) {
+  $("menu").classList.toggle("hide", !on); $("more").setAttribute("aria-expanded", String(on));
+  if (on) $("menuInfo").focus();
 }
 
 $("loginForm").onsubmit = login;
+$("pwShow").onclick = () => {
+  const show = $("pw").type === "password"; $("pw").type = show ? "text" : "password";
+  $("pwShow").setAttribute("aria-pressed", String(show)); $("pwShow").setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+};
 $("logout").onclick = run(logout);
+$("asMaster").onclick = run(() => changeIdentity(null, null, null));
 $("back").onclick = closeChat;
 $("newChat").onclick = newChatDialog;
 $("newGroup").onclick = newGroupDialog;
 $("info").onclick = infoDialog;
-$("send").onclick = run(sendText);
-$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(sendText)(); } };
-$("text").oninput = suggestMentions;
-$("photo").onclick = () => $("file").click();
-$("file").onchange = run(async () => { const f = $("file").files[0]; $("file").value = ""; if (f) await sendPhoto(f); });
-$("mic").onclick = run(toggleRecord);
+
+$("more").onclick = () => toggleMenu($("menu").classList.contains("hide"));
+$("menuInfo").onclick = () => { toggleMenu(false); infoDialog(); };
+$("expTxt").onclick = () => { toggleMenu(false); run(exportChat)("txt"); };
+$("expJson").onclick = () => { toggleMenu(false); run(exportChat)("json"); };
+$("menu").onkeydown = e => {
+  const all = [...$("menu").querySelectorAll("button:not(.hide)")], i = all.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") all[(i + 1) % all.length].focus();
+  else if (e.key === "ArrowUp") all[(i + all.length - 1) % all.length].focus();
+  else if (e.key === "Escape") { toggleMenu(false); $("more").focus(); }
+  else { if (e.key === "Tab") toggleMenu(false); return; }
+  e.preventDefault();
+};
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".menuwrap")) toggleMenu(false); if (!e.target.closest("#mentions, #text")) $("mentions").classList.add("hide"); });
+
+$("searchBtn").onclick = () => toggleSearch($("searchBar").classList.contains("hide"));
+$("searchClose").onclick = () => { toggleSearch(false); $("searchBtn").focus(); };
 $("search").oninput = () => renderChat(true);
-$("replyCancel").onclick = () => { S.reply = null; renderReply(); };
-$("expTxt").onclick = run(() => exportChat("txt"));
-$("expJson").onclick = run(() => exportChat("json"));
-$("publish").onclick = run(publish);
-document.querySelectorAll("[data-tab]").forEach(b => b.onclick = run(async () => {
-  document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
-  const news = b.dataset.tab === "news";
-  $("chatActions").classList.toggle("hide", news); $("convList").classList.toggle("hide", news);
-  $("app").classList.toggle("open", news || !!S.cid);
-  showPane(news ? "news" : S.cid ? "chat" : "empty");
-  if (news) await loadNews();
-}));
+$("search").onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); $("searchClose").click(); } };
+
+$("send").onmousedown = e => e.preventDefault();     // não tira o foco do texto (nem fecha o teclado do celular)
+$("send").onclick = run(sendText);
+$("text").onkeydown = e => {
+  if (e.isComposing || mentionKey(e)) return;
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(sendText)(); }
+  else if (e.key === "Escape" && S.reply) { S.reply = null; renderReply(); }
+};
+$("text").oninput = () => { fitText(); suggestMentions(); };
+$("photo").onclick = () => $("file").click();
+$("once").onchange = () => { if ($("once").checked) toast("A próxima foto será de visualização única."); };
+$("file").onchange = run(async () => { const f = $("file").files[0]; $("file").value = ""; if (f) await sendPhoto(f); });
+$("mic").onclick = run(startRecord);
+$("recSend").onclick = () => stopRecord(false);
+$("recCancel").onclick = () => stopRecord(true);
+$("replyCancel").onclick = () => { S.reply = null; renderReply(); $("text").focus(); };
+$("chips").onwheel = e => { if (!e.deltaX && $("chips").scrollWidth > $("chips").clientWidth) { e.preventDefault(); $("chips").scrollLeft += e.deltaY; } };
+
+/* Só descola do fim quando alguém sobe a lista; conteúdo que cresce (foto carregando) não conta. */
+let lastTop = 0;
+$("msgs").onscroll = () => {
+  const b = $("msgs");
+  if (b.scrollHeight - b.scrollTop - b.clientHeight < 80) stick = true; else if (b.scrollTop < lastTop) stick = false;
+  lastTop = b.scrollTop; showToEnd();
+};
+const sizes = new ResizeObserver(stickToEnd); sizes.observe($("msgs")); sizes.observe($("list"));
+$("toEnd").onclick = () => { stick = true; stickToEnd(); };
+/* Teclado: uma parada de Tab na lista, setas andam entre as mensagens, Tab entra nas ações da mensagem. */
+$("list").addEventListener("focusin", e => {
+  const row = e.target.closest(".msg"); if (!row) return;
+  $("list").querySelectorAll('.msg[tabindex="0"]').forEach(r => { if (r !== row) { r.tabIndex = -1; r.querySelectorAll(".acts button").forEach(b => b.tabIndex = -1); } });
+  row.tabIndex = 0; row.querySelectorAll(".acts button").forEach(b => b.tabIndex = 0);
+});
+$("list").addEventListener("keydown", e => {
+  if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.target.matches("input")) return;
+  const all = [...$("list").querySelectorAll(".msg")], to = all[all.indexOf(e.target.closest(".msg")) + (e.key === "ArrowUp" ? -1 : 1)];
+  e.preventDefault(); if (!to) return;
+  to.focus({ preventScroll: true });
+  const b = $("msgs"), r = to.getBoundingClientRect(), v = b.getBoundingClientRect();
+  if (r.top < v.top + 8) b.scrollTop -= v.top + 8 - r.top; else if (r.bottom > v.bottom - 8) b.scrollTop += r.bottom - v.bottom + 8;
+});
+/* Toque: tocar na bolha mostra as ações dela. */
+$("list").addEventListener("click", e => {
+  const row = e.target.closest(".msg"), was = row?.classList.contains("open");
+  if (e.target.closest(".bub button, .bub input")) return;
+  $("list").querySelectorAll(".msg.open").forEach(r => r.classList.remove("open"));
+  if (row && !was && matchMedia("(hover: none)").matches) row.classList.add("open");
+});
+
+$("newsForm").onsubmit = e => { e.preventDefault(); run(publish)(); };
+$("newsBack").onclick = () => setTab("chats");
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = run(async () => { setTab(b.dataset.tab); renderList(); if (tab === "news") await loadNews(); else if (S.cid) renderChat(true); }));
+$("dlg").onclick = e => { if (e.target === $("dlg")) $("dlg").close(); };
+
+/* Celular: quando o teclado abre, a tela inteira cabe na parte visível (exceto com zoom de pinça). */
+if (window.visualViewport) {
+  const fit = () => {
+    const v = window.visualViewport, on = v.scale < 1.05 && window.innerHeight - v.height > 1;
+    document.documentElement.style.setProperty("--vh", on ? v.height + "px" : "100%");
+    document.documentElement.style.setProperty("--vt", on ? v.offsetTop + "px" : "0px");
+  };
+  visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); fit();
+}
 
 /* recarregar a aba mantém a sessão */
-run(async () => { const { data } = await main.auth.getSession(); if (data.session) await enterApp(); })();
+if (sessionStorage.getItem("oz-main")) $("login").classList.add("hide");     // evita piscar a tela de entrada
+run(async () => {
+  try { const { data } = await main.auth.getSession(); if (data.session) await enterApp(); }
+  finally { if ($("app").classList.contains("hide")) $("login").classList.remove("hide"); }
+})();

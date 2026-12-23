@@ -2,83 +2,176 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#191b27">
 <title>Oculto-zap</title>
-<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c0a5ff' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z'/%3E%3Cpath d='M7.8 11.5S9.4 8.6 12.5 8.6s4.7 2.9 4.7 2.9-1.6 2.9-4.7 2.9-4.7-2.9-4.7-2.9Z'/%3E%3Ccircle cx='12.5' cy='11.5' r='.6' fill='%23c0a5ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<section id="login" class="center">
-  <form id="loginForm" class="card">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-eye-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z"/><path d="M7.8 11.5S9.4 8.6 12.5 8.6s4.7 2.9 4.7 2.9-1.6 2.9-4.7 2.9-4.7-2.9-4.7-2.9Z"/><circle cx="12.5" cy="11.5" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z"/></symbol>
+  <symbol id="i-chat-plus" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z"/><path d="M12.5 8.5v6M9.5 11.5h6"/></symbol>
+  <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2V5ZM17 9h3v8a2 2 0 0 1-2 2M7.5 9h6M7.5 12.5h6M7.5 16h4"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15.5 16.5 20 12l-4.5-4.5M20 12H9"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.7"/><path d="M5 20a7 7 0 0 1 14 0"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="12" cy="5.5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="18.5" r="1.7"/></g></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.5 6 4 11.5 9.5 17M4 11.5h9.5A6.5 6.5 0 0 1 20 18v1"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.2 11v5M13.8 11v5"/></symbol>
+  <symbol id="i-broom" viewBox="0 0 24 24"><path d="M4 7h10M7.5 7V4.5h4V7M5.5 7l.7 12.5h6M15 12h6M15 16h5M15 20h3"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.8" r="1.6"/><path d="m4 17 4.8-4.3 3.4 3 3-2.7 5 4.5"/></symbol>
+  <symbol id="i-once" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 1 0 17"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17" stroke-dasharray="2.6 2.9"/><path d="M10.5 9.8 12.5 8.4v7.2"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12 3.6 4.9a.6.6 0 0 1 .9-.6L20.2 11.5a.6.6 0 0 1 0 1L4.5 19.7a.6.6 0 0 1-.9-.6L4.5 12Zm0 0h7.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.5.5 0 0 0 .8.4l10.4-6.8a.5.5 0 0 0 0-.8L8.8 4.8a.5.5 0 0 0-.8.4Z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></g></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4l8-4.6Z"/><path d="m12 7.5 4.2 7H7.800L12 7.5ZM12 2.8v4.700M4 7.400l8 .1 8-.1M4 16.600l3.800-2.100M20 16.600l-3.800-2.100"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="2.800"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3.500 7.500 7 11M3.500 7.500h13M17 13l3.500 3.500L17 20M20.500 16.500h-13"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="m6 6 12 12"/></symbol>
+</svg>
+
+<section id="login">
+  <form id="loginForm">
+    <div class="brand"><svg class="i" aria-hidden="true"><use href="#i-eye-chat"/></svg></div>
     <h1>Oculto-zap</h1>
+    <p class="muted">Entre com o mesmo número e senha do aplicativo.</p>
     <label for="phone">Número de celular</label>
-    <input id="phone" type="tel" inputmode="numeric" autocomplete="username">
+    <input id="phone" type="tel" inputmode="numeric" autocomplete="username" placeholder="(11) 90000-0000" required>
     <label for="pw">Senha</label>
-    <input id="pw" type="password" autocomplete="current-password">
-    <button id="enter">Entrar</button>
-    <div id="loginMsg" class="err"></div>
+    <div class="pwbox">
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button type="button" class="icon" id="pwShow" aria-label="Mostrar senha" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></button>
+    </div>
+    <div id="loginMsg" role="alert"></div>
+    <button id="enter" class="primary">Entrar</button>
   </form>
 </section>
 
 <div id="app" class="hide">
-  <aside id="side">
-    <div class="bar"><strong id="who"></strong><span class="grow"></span><button class="ghost" id="logout">Sair</button></div>
-    <div class="bar tabs">
-      <button class="ghost on" data-tab="chats">Conversas</button>
-      <button class="ghost hide" data-tab="news" id="newsTab">Notícias</button>
+  <aside id="side" aria-label="Conversas">
+    <div class="me">
+      <span id="meAv"></span>
+      <div class="grow"><div class="cut strong" id="who"></div><div class="cut muted small" id="whoSub"></div></div>
+      <button class="icon" id="logout" aria-label="Sair da conta" title="Sair da conta"><svg class="i" aria-hidden="true"><use href="#i-logout"/></svg></button>
     </div>
-    <div class="bar" id="chatActions">
-      <button class="ghost" id="newChat">Nova conversa</button>
-      <button class="ghost" id="newGroup">Novo grupo</button>
+    <button id="asMaster" class="hide"><svg class="i" aria-hidden="true"><use href="#i-swap"/></svg><span>Voltar para a conta do Mestre</span></button>
+    <nav class="tabs hide" id="tabs" aria-label="Seções">
+      <button data-tab="chats" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg>Conversas</button>
+      <button data-tab="news" id="newsTab"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>Notícias</button>
+    </nav>
+    <div id="chatActions">
+      <button class="soft" id="newChat"><svg class="i" aria-hidden="true"><use href="#i-chat-plus"/></svg>Nova conversa</button>
+      <button class="soft" id="newGroup"><svg class="i" aria-hidden="true"><use href="#i-group"/></svg>Novo grupo</button>
     </div>
     <div id="convList"></div>
   </aside>
 
   <main id="main">
-    <div id="empty" class="center muted">Escolha uma conversa.</div>
+    <div id="empty" class="blank">
+      <div class="brand"><svg class="i" aria-hidden="true"><use href="#i-eye-chat"/></svg></div>
+      <strong>Nenhuma conversa aberta</strong>
+      <p>Escolha uma conversa na lista ou comece uma nova.</p>
+    </div>
 
-    <section id="chat" class="hide">
-      <div class="bar head">
-        <button class="ghost back" id="back">Voltar</button>
-        <div class="grow"><strong id="chatTitle"></strong><div class="muted small" id="chatSub"></div></div>
-        <input id="search" type="search" placeholder="Buscar">
-        <button class="ghost" id="info">Dados</button>
-        <button class="ghost hide" id="expTxt">Exportar TXT</button>
-        <button class="ghost hide" id="expJson">Exportar JSON</button>
+    <section id="chat" class="hide" aria-labelledby="chatTitle">
+      <header class="head">
+        <button class="icon back" id="back" aria-label="Voltar para a lista"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
+        <button id="info" title="Ver dados da conversa">
+          <span id="chatAv"></span>
+          <span class="grow"><span class="cut strong" id="chatTitle"></span><span class="cut muted small" id="chatSub"></span></span>
+        </button>
+        <button class="icon" id="searchBtn" aria-label="Buscar na conversa" title="Buscar na conversa" aria-expanded="false" aria-controls="searchBar"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button>
+        <div class="menuwrap">
+          <button class="icon" id="more" aria-label="Mais opções" title="Mais opções" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
+          <div id="menu" class="hide" role="menu" aria-label="Mais opções">
+            <button role="menuitem" id="menuInfo"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Dados da conversa</button>
+            <button role="menuitem" id="expTxt" class="hide"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Exportar em TXT</button>
+            <button role="menuitem" id="expJson" class="hide"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Exportar em JSON</button>
+          </div>
+        </div>
+      </header>
+      <div id="searchBar" class="hide">
+        <div class="col">
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="search" type="search" placeholder="Buscar nesta conversa" aria-label="Buscar nesta conversa">
+          <span class="muted small" id="found" role="status"></span>
+          <button class="icon" id="searchClose" aria-label="Fechar busca" title="Fechar busca"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
       </div>
-      <div id="msgs"></div>
-      <div id="mentions" class="hide"></div>
-      <div id="replying" class="bar hide"><div class="grow" id="replyText"></div><button class="ghost" id="replyCancel">Cancelar</button></div>
-      <div id="speaker" class="bar hide"></div>
-      <div class="bar composer">
-        <button class="ghost" id="photo" title="Enviar foto">Foto</button>
-        <label class="small muted"><input type="checkbox" id="once"> 1x</label>
-        <textarea id="text" rows="1" placeholder="Mensagem (/roll 2d20+3 rola dados)"></textarea>
-        <button class="ghost" id="mic">Áudio</button>
-        <button id="send">Enviar</button>
+      <div id="stage">
+        <div id="msgs" role="region" aria-label="Mensagens"><div class="col" id="list"></div></div>
+        <button id="toEnd" class="hide" aria-label="Ir para a última mensagem" title="Ir para a última mensagem"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span class="badge hide" id="fresh"></span></button>
       </div>
+      <footer id="foot">
+        <div class="col">
+          <div id="mentions" class="hide" role="listbox" aria-label="Marcar pessoa"></div>
+          <div id="speaker" class="hide"><span class="muted small" id="speakLabel">Falar como</span><div id="chips" role="group" aria-labelledby="speakLabel"></div></div>
+          <div id="replying" class="hide">
+            <svg class="i" aria-hidden="true"><use href="#i-reply"/></svg>
+            <div class="grow"><div class="cut strong small" id="replyWho"></div><div class="cut muted small" id="replyText"></div></div>
+            <button class="icon" id="replyCancel" aria-label="Cancelar resposta" title="Cancelar resposta"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="composer" id="composer">
+            <div class="field">
+              <button class="icon" id="photo" aria-label="Enviar foto" title="Enviar foto"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg></button>
+              <label class="icon" id="onceBox" title="Visualização única: a próxima foto só abre uma vez"><input type="checkbox" id="once" aria-label="Foto de visualização única"><svg class="i" aria-hidden="true"><use href="#i-once"/></svg></label>
+              <textarea id="text" rows="1" placeholder="Mensagem" aria-label="Mensagem" title="Digite /roll 2d20+3 para rolar dados"></textarea>
+            </div>
+            <button class="round" id="mic" aria-label="Gravar áudio" title="Gravar áudio"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+            <button class="round hide" id="send" aria-label="Enviar mensagem" title="Enviar mensagem"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button>
+          </div>
+          <div class="composer hide" id="recording">
+            <button class="icon danger" id="recCancel" aria-label="Descartar áudio" title="Descartar áudio"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></button>
+            <div class="field rec"><span class="dot"></span><span class="grow">Gravando áudio</span><span id="recTime" class="num">0:00</span></div>
+            <button class="round" id="recSend" aria-label="Parar e enviar áudio" title="Parar e enviar áudio"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button>
+          </div>
+        </div>
+      </footer>
       <input id="file" type="file" accept="image/*" class="hide">
     </section>
 
-    <section id="news" class="hide">
-      <div class="card">
-        <strong>Criar notícia</strong>
-        <label for="title">Título</label>
-        <input id="title" maxlength="120">
-        <label for="body">Texto</label>
-        <textarea id="body" maxlength="2000" rows="6"></textarea>
-        <button id="publish">Publicar</button>
+    <section id="news" class="hide" aria-labelledby="newsHead">
+      <header class="head">
+        <button class="icon back" id="newsBack" aria-label="Voltar para a lista"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
+        <h2 id="newsHead">Notícias</h2>
+      </header>
+      <div class="scroll">
+        <div class="col">
+          <form class="card" id="newsForm">
+            <h3>Criar notícia</h3>
+            <label for="title">Título</label>
+            <input id="title" maxlength="120" placeholder="Manchete">
+            <label for="body">Texto</label>
+            <textarea id="body" maxlength="2000" rows="5" placeholder="O que aconteceu na cidade?"></textarea>
+            <div class="row end"><button id="publish" class="primary">Publicar</button></div>
+          </form>
+          <h3>Publicadas</h3>
+          <div id="newsList"></div>
+        </div>
       </div>
-      <div id="newsList"></div>
     </section>
   </main>
 </div>
 
-<dialog id="dlg"></dialog>
-<div id="toast" class="hide"></div>
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+<dialog id="ask" aria-labelledby="askText">
+  <p id="askText"></p>
+  <div class="row end"><button class="soft" id="askNo">Cancelar</button><button class="primary danger" id="askYes"></button></div>
+</dialog>
+<div id="toast" role="status" popover="manual"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
