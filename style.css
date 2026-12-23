@@ -1,0 +1,66 @@
+:root{--bg:#11121b;--panel:#191b27;--card:#232533;--line:#30334a;--sel:#403258;--accent:#c0a5ff;--txt:#f6f5ff;--muted:#b1b3c7;--danger:#ef4444}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.hide{display:none!important}
+.muted{color:var(--muted)} .small{font-size:12px} .grow{flex:1;min-width:0}
+.err{color:#fca5a5;margin-top:8px}
+.center{display:flex;align-items:center;justify-content:center;height:100%;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+#loginForm{width:100%;max-width:360px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,textarea,select{background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit}
+.card input,.card textarea,dialog input[type=text]{width:100%}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:9px 14px;cursor:pointer;background:var(--accent);color:#11121b}
+button.ghost{background:var(--card);color:var(--txt);border:1px solid var(--line)}
+button.on{border-color:var(--accent);color:var(--accent)}
+button.link{background:none;color:var(--accent);padding:2px 6px;font-size:12px}
+button:disabled{opacity:.5}
+#loginForm button,.card>button{margin-top:14px}
+#app{display:grid;grid-template-columns:320px 1fr;height:100%;height:100dvh}
+#side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#main,#chat{display:flex;flex-direction:column;min-height:0;min-width:0;height:100%}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px}
+.head{background:var(--panel);border-bottom:2px solid var(--accent);flex-wrap:wrap}
+#search{width:130px}
+#convList{overflow:auto;flex:1}
+.item{display:flex;gap:10px;align-items:center;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
+.item:hover,.item.on{background:var(--card)}
+.av{width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;object-fit:cover}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{background:var(--accent);color:#11121b;border-radius:10px;padding:0 7px;font-size:12px;font-weight:700}
+#msgs{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:4px}
+.msg{max-width:min(78%,520px);align-self:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:7px 11px;overflow-wrap:anywhere}
+.msg.mine{align-self:flex-end;background:var(--sel);border-color:var(--sel)}
+.msg .text{white-space:pre-wrap}
+.msg img{display:block;max-width:100%;max-height:320px;border-radius:10px;cursor:pointer}
+.msg audio{max-width:100%}
+.meta{display:flex;gap:4px;align-items:center;justify-content:flex-end;font-size:11px;color:var(--muted)}
+.sys,.day{align-self:center;color:var(--muted);font-size:12px;background:var(--panel);border-radius:10px;padding:2px 10px}
+.quote{background:#0003;border-radius:8px;padding:4px 8px;margin-bottom:4px;font-size:13px;color:#d4cdf0;cursor:pointer}
+.mention{color:#d3c2ff;font-weight:700}
+#speaker{overflow-x:auto;background:var(--panel)} #speaker button{white-space:nowrap;padding:5px 12px;font-size:13px}
+#mentions{max-height:180px;overflow:auto;background:var(--card)}
+.composer{background:var(--panel);border-top:1px solid var(--line)}
+#text{flex:1;resize:none;min-width:0;max-height:120px}
+#news{overflow:auto;padding:14px;height:100%}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:18px;width:min(420px,92vw);max-height:85vh;padding:18px}
+dialog::backdrop{background:#000a}
+dialog img.full{max-width:100%}
+.row{display:flex;gap:10px;align-items:center;padding:6px 0}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--sel);border-radius:12px;padding:10px 16px;max-width:90vw;z-index:9}
+.back{display:none}
+@media(max-width:700px){
+  #app{grid-template-columns:1fr}
+  #app:not(.open) #main{display:none}
+  #app.open #side{display:none}
+  .back{display:inline-block}
+  .composer{flex-wrap:wrap} #text{order:-1;flex-basis:100%}
+}
+/* janela estreita: título em linha própria e caixa de texto inteira */
+@media(max-width:1100px){
+  .head .grow{flex-basis:60%}
+  .head button{padding:6px 10px;font-size:13px}
+  .composer{flex-wrap:wrap} #text{order:-1;flex-basis:100%}
+}
