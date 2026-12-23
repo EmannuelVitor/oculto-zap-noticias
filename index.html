@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#191b27">
 <title>Oculto-zap</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c0a5ff' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z'/%3E%3Cpath d='M7.8 11.5S9.4 8.6 12.5 8.6s4.7 2.9 4.7 2.9-1.6 2.9-4.7 2.9-4.7-2.9-4.7-2.9Z'/%3E%3Ccircle cx='12.5' cy='11.5' r='.6' fill='%23c0a5ff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -55,6 +55,7 @@
     </div>
     <div id="loginMsg" role="alert"></div>
     <button id="enter" class="primary">Entrar</button>
+    <button type="button" id="signup" class="soft">Criar conta</button>
   </form>
 </section>
 
@@ -62,18 +63,30 @@
   <nav id="rail" class="hide" aria-label="Personagens"></nav>
   <aside id="side" aria-label="Conversas">
     <div class="me">
-      <span id="meAv"></span>
-      <div class="grow"><div class="cut strong" id="who"></div><div class="cut muted small" id="whoSub"></div></div>
+      <button type="button" id="meBtn" class="mebtn grow" title="Meu perfil">
+        <span id="meAv"></span>
+        <span class="grow"><span class="cut strong" id="who"></span><span class="cut muted small" id="whoSub"></span></span>
+      </button>
       <button class="icon" id="logout" aria-label="Sair da conta" title="Sair da conta"><svg class="i" aria-hidden="true"><use href="#i-logout"/></svg></button>
     </div>
     <button id="asMaster" class="hide"><svg class="i" aria-hidden="true"><use href="#i-swap"/></svg><span>Voltar para a conta do Mestre</span></button>
     <nav class="tabs hide" id="tabs" aria-label="Seções">
       <button data-tab="chats" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg>Conversas</button>
-      <button data-tab="news" id="newsTab"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>Notícias</button>
+      <button data-tab="news" id="newsTab"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>Cidade</button>
+      <button data-tab="stories"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>Stories</button>
     </nav>
     <div id="chatActions">
       <button class="soft" id="newChat"><svg class="i" aria-hidden="true"><use href="#i-chat-plus"/></svg>Nova conversa</button>
       <button class="soft" id="newGroup"><svg class="i" aria-hidden="true"><use href="#i-group"/></svg>Novo grupo</button>
+    </div>
+    <div class="filters">
+      <input id="convSearch" type="search" placeholder="Buscar conversas" aria-label="Buscar conversas">
+      <div class="pills">
+        <button type="button" data-filter="all" aria-pressed="true">Todas</button>
+        <button type="button" data-filter="unread" aria-pressed="false">Não lidas</button>
+        <button type="button" data-filter="group" aria-pressed="false">Grupos</button>
+        <button type="button" id="contactsBtn">Contatos</button>
+      </div>
     </div>
     <div id="convList"></div>
   </aside>
@@ -147,7 +160,12 @@
     <section id="news" class="hide" aria-labelledby="newsHead">
       <header class="head">
         <button class="icon back" id="newsBack" aria-label="Voltar para a lista"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
-        <h2 id="newsHead">Notícias</h2>
+        <h2 id="newsHead">Cidade</h2>
+        <div class="pills grow">
+          <button type="button" data-city="news" aria-pressed="true">Notícias</button>
+          <button type="button" data-city="events" aria-pressed="false">Calendário</button>
+          <button type="button" data-city="quests" aria-pressed="false">Missões</button>
+        </div>
       </header>
       <div class="scroll">
         <div class="col">
@@ -157,12 +175,27 @@
             <input id="title" maxlength="120" placeholder="Manchete">
             <label for="body">Texto</label>
             <textarea id="body" maxlength="2000" rows="5" placeholder="O que aconteceu na cidade?"></textarea>
+            <label for="source">Portal (vazio = Jornal da Cidade)</label>
+            <input id="source" maxlength="60">
+            <label for="image">Link da imagem (opcional)</label>
+            <input id="image" type="url" maxlength="600" placeholder="https://">
+            <label for="when">Agendar para (vazio = agora)</label>
+            <input id="when" type="datetime-local">
             <div class="row end"><button id="publish" class="primary">Publicar</button></div>
           </form>
-          <h3>Publicadas</h3>
+          <div class="row end"><button type="button" id="cityAdd" class="primary hide">Criar</button></div>
           <div id="newsList"></div>
         </div>
       </div>
+    </section>
+
+    <section id="stories" class="hide" aria-labelledby="storyHead">
+      <header class="head">
+        <button class="icon back" id="storyBack" aria-label="Voltar para a lista"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
+        <h2 id="storyHead" class="grow">Stories</h2>
+        <button type="button" class="primary" id="storyAdd">Novo story</button>
+      </header>
+      <div class="scroll"><div class="col" id="storyList"></div></div>
     </section>
   </main>
 </div>
@@ -175,6 +208,7 @@
 <div id="toast" role="status" popover="manual"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
+<script src="extras.js?v=6"></script>
 </body>
 </html>

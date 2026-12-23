@@ -123,6 +123,7 @@ function renderList() {
     const mine = (S.members[c.id] || []).find(m => m.user_id === S.me.id), last = S.last[c.id]?.[0];
     const unread = (S.last[c.id] || []).filter(m => m.kind !== "system" && m.sender_id !== S.me.id && mine && new Date(m.created_at) > new Date(mine.last_read_at)).length;
     const from = last && !last.deleted && !["system", "roll"].includes(last.kind) ? last.sender_id === S.me.id ? "Você: " : c.type === "group" ? shortName(last.sender_id) + ": " : "" : "";
+    if ((X.filter === "unread" && !unread) || (X.filter === "group" && c.type !== "group") || (X.query && !(title(c) + " " + preview(last)).toLowerCase().includes(X.query))) continue;
     const b = el("button", { type: "button", class: "conv" + (unread ? " new" : ""), onclick: run(() => openChat(c.id)) },
       convAvatar(c),
       el("span", { class: "grow" },
@@ -135,7 +136,8 @@ function renderList() {
     box.append(b);
     if (focused === c.id) b.focus({ preventScroll: true });
   }
-  if (!box.children.length) box.append(el("div", { class: "blank" }, icon("chat"), el("strong", {}, "Nenhuma conversa ainda"), el("p", {}, "Toque em Nova conversa para começar.")));
+  updateTitle();
+  if (!box.children.length) box.append(el("div", { class: "blank" }, icon("chat"), el("strong", {}, X.query || X.filter !== "all" ? "Nada encontrado" : "Nenhuma conversa ainda")));
 }
 /** Primeiro nome; número de telefone fica inteiro. */
 const shortName = id => { const n = name(id); return /^[(\d]/.test(n) ? n : n.split(" ")[0]; };
@@ -269,7 +271,7 @@ function renderChat(toEnd) {
   $("chatTitle").textContent = title(c);
   $("chatAv").replaceChildren(convAvatar(c));
   const other = group ? null : S.profiles[others(c.id)[0]], phone = other && fmtPhone(other.username);
-  $("chatSub").textContent = group ? (S.members[c.id] || []).map(m => m.user_id === S.me.id ? "Você" : name(m.user_id)).join(", ") : phone && phone !== title(c) ? (other.is_npc ? "NPC · " : "") + phone : "";
+  $("chatSub").textContent = (c.type !== "group" && online(others(c.id)[0]) ? "online" : "") || (group ? (S.members[c.id] || []).map(m => m.user_id === S.me.id ? "Você" : name(m.user_id)).join(", ") : phone && phone !== title(c) ? (other.is_npc ? "NPC · " : "") + phone : "");
   $("chatSub").classList.toggle("hide", !$("chatSub").textContent);
   $("expTxt").classList.toggle("hide", !master); $("expJson").classList.toggle("hide", !master);
 
@@ -550,10 +552,13 @@ function infoDialog() {
   const inside = new Set(members.map(m => m.user_id));
   const pick = picker(people().filter(p => !inside.has(p.id)));
   const after = async () => { await refresh(); if (S.convs[c.id]) { renderChat(); infoDialog(); } else { $("dlg").close(); closeChat(); } };
+  const rename = field("Nome do grupo", { value: c.name || "", maxLength: 60 });
   dialog("Dados do grupo", [
+    admin ? block(rename, btn("Salvar nome", async () => { if (!rename.value.trim()) return; must(await sb.from("conversations").update({ name: rename.value.trim() }).eq("id", c.id)); await after(); })) : null,
     el("div", { class: "profile" }, convAvatar(c), el("strong", {}, title(c)), el("span", { class: "muted small" }, members.length + (members.length === 1 ? " participante" : " participantes"))),
     ...members.filter(m => S.profiles[m.user_id]).map(m => { const p = S.profiles[m.user_id]; return personRow("div", p, {},
       m.role === "admin" ? el("span", { class: "tag" }, "Admin") : null,
+      admin && m.role !== "admin" && p.id !== S.me.id ? btn("Tornar admin", async () => { must(await sb.rpc("make_admin", { cid: c.id, uid: p.id })); await after(); }) : null,
       admin && p.id !== S.me.id ? iconBtn("x", "Remover " + name(p.id) + " do grupo", run(async () => { if (!await ask("Remover " + name(p.id) + " do grupo?", "Remover")) return; must(await sb.rpc("remove_member", { cid: c.id, uid: p.id })); await after(); })) : null); }),
     ...(admin && pick.rows.length ? [el("h3", {}, "Adicionar pessoas"), ...pick.rows] : []),
   ], [
@@ -606,32 +611,14 @@ async function exportChat(format) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-/* ------------------------------------------------------------------ notícias */
-async function loadNews() {
-  const items = must(await sb.from("news").select("*").order("created_at", { ascending: false }).limit(50));
-  const box = $("newsList"); box.textContent = "";
-  for (const n of items) box.append(el("article", { class: "card story" },
-    el("div", { class: "row" }, el("span", { class: "grow small" }, (n.source || "Jornal da Cidade") + " · " + fmtDate(n.created_at) + (new Date(n.created_at) > new Date() ? " (agendada)" : "")),
-      iconBtn("trash", "Apagar notícia", run(async () => { if (!await ask("Apagar a notícia \"" + n.title + "\"?", "Apagar")) return; must(await sb.from("news").delete().eq("id", n.id)); await loadNews(); }))),
-    el("h4", {}, n.title), n.body ? el("p", {}, n.body) : null));
-  if (!items.length) box.append(el("div", { class: "blank" }, icon("news"), el("strong", {}, "Nenhuma notícia publicada")));
-}
-async function publish() {
-  const t = $("title").value.trim();
-  if (!t) throw new Error("Dê um título à notícia.");
-  $("publish").disabled = true;
-  try { must(await sb.from("news").insert({ title: t, body: $("body").value.trim() })); } finally { $("publish").disabled = false; }
-  $("title").value = ""; $("body").value = ""; toast("Notícia publicada."); await loadNews();
-}
-
 /* ----------------------------------------------------------- sessão e telas */
 let tab = "chats";
 /** Mostra a seção certa e mantém botões, lista e tela estreita de acordo. */
 function setTab(t) {
   tab = t;
   document.querySelectorAll("[data-tab]").forEach(b => { if (b.dataset.tab === t) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-  const pane = t === "news" ? "news" : S.cid ? "chat" : "empty";
-  for (const id of ["empty", "chat", "news"]) $(id).classList.toggle("hide", id !== pane);
+  const pane = t === "news" ? "news" : t === "stories" ? "stories" : S.cid ? "chat" : "empty";
+  for (const id of ["empty", "chat", "news", "stories"]) $(id).classList.toggle("hide", id !== pane);
   $("app").classList.toggle("open", pane !== "empty");
 }
 function closeChat() { S.cid = null; $("list").textContent = ""; rows = new Map(); setTab(tab); renderList(); }
@@ -646,10 +633,13 @@ function subscribe() {
       if (p.eventType === "DELETE") { S.msgs = S.msgs.filter(m => m.id !== p.old.id); if (S.cid) renderChat(); soon(); return; }
       if (!S.convs[p.new.conversation_id]) return soon();
       addMsg(p.new);
+      if (p.eventType === "INSERT") notify(p.new);
       if (p.new.conversation_id === S.cid && !document.hidden) markRead();
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "conversation_members" }, soon)
     .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, soon)
+    .on("postgres_changes", { event: "*", schema: "public", table: "stories" }, () => run(loadStories)())
+    .on("postgres_changes", { event: "*", schema: "public", table: "story_views" }, () => run(loadStories)())
     .subscribe();
 }
 function unsubscribe() { if (S.channel) { sb.removeChannel(S.channel); S.channel = null; } }
@@ -661,10 +651,10 @@ async function enterApp() {
   $("who").textContent = S.me.display_name;
   $("whoSub").textContent = S.me.is_npc ? "NPC · " + fmtPhone(S.me.username) : S.me.is_admin ? "Mestre" : fmtPhone(S.me.username);
   $("meAv").replaceChildren(avatar(S.me, S.me.display_name, S.me.color));
-  $("tabs").classList.toggle("hide", !staff());
+  $("tabs").classList.remove("hide");
   $("mp3").classList.toggle("hide", !master);
   $("asMaster").classList.toggle("hide", !(master && sb !== main));
-  tab = "chats"; closeChat(); renderRail(); subscribe();
+  tab = "chats"; closeChat(); renderRail(); subscribe(); onEnter();
 }
 
 /* Contas de NPC já abertas nesta aba (só na memória) e a última conversa de cada personagem. */
@@ -897,9 +887,8 @@ $("list").addEventListener("click", e => {
   if (row && !was && matchMedia("(hover: none)").matches) row.classList.add("open");
 });
 
-$("newsForm").onsubmit = e => { e.preventDefault(); run(publish)(); };
 $("newsBack").onclick = () => setTab("chats");
-document.querySelectorAll("[data-tab]").forEach(b => b.onclick = run(async () => { setTab(b.dataset.tab); renderList(); if (tab === "news") await loadNews(); else if (S.cid) renderChat(true); }));
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = run(async () => { setTab(b.dataset.tab); renderList(); if (tab === "news") await loadCity(); else if (tab === "stories") await loadStories(); else if (S.cid) renderChat(true); }));
 $("dlg").onclick = e => { if (e.target === $("dlg")) $("dlg").close(); };
 
 /* Celular: quando o teclado abre, a tela inteira cabe na parte visível (exceto com zoom de pinça). */
@@ -912,9 +901,3 @@ if (window.visualViewport) {
   visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); fit();
 }
 
-/* recarregar a aba mantém a sessão */
-if (sessionStorage.getItem("oz-main")) $("login").classList.add("hide");     // evita piscar a tela de entrada
-run(async () => {
-  try { const { data } = await main.auth.getSession(); if (data.session) await enterApp(); }
-  finally { if ($("app").classList.contains("hide")) $("login").classList.remove("hide"); }
-})();
