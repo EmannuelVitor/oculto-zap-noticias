@@ -393,6 +393,26 @@ async function sendPhoto(file) {
   $("once").checked = false;
 }
 
+/** Só o Mestre: manda um arquivo MP3 como se fosse mensagem de voz. */
+async function sendMp3(file) {
+  if (!master || !S.cid) return;
+  if (!/\.mp3$/i.test(file.name) && file.type !== "audio/mpeg") throw new Error("Escolha um arquivo MP3.");
+  if (file.size > 10 * 1024 * 1024) throw new Error("O MP3 passa de 10 MB.");
+  const cid = S.cid, url = URL.createObjectURL(file);
+  const secs = await new Promise(done => {
+    const a = new Audio();
+    a.onloadedmetadata = () => done(a.duration);
+    a.onerror = () => done(NaN);
+    a.src = url;
+  });
+  URL.revokeObjectURL(url);
+  if (!Number.isFinite(secs)) throw new Error("Não consegui ler esse MP3.");
+  toast("Enviando áudio…");
+  const path = await upload("media", new Blob([file], { type: "audio/mpeg" }), "mp3");
+  if (S.cid !== cid) return toast("Áudio descartado: você trocou de conversa.");
+  await post("audio", String(Math.max(1, Math.round(secs))), path);
+}
+
 let recorder = null, recBusy = false, recTimer;
 function showRecording(on) {
   $("composer").classList.toggle("hide", on); $("recording").classList.toggle("hide", !on);
@@ -642,6 +662,7 @@ async function enterApp() {
   $("whoSub").textContent = S.me.is_npc ? "NPC · " + fmtPhone(S.me.username) : S.me.is_admin ? "Mestre" : fmtPhone(S.me.username);
   $("meAv").replaceChildren(avatar(S.me, S.me.display_name, S.me.color));
   $("tabs").classList.toggle("hide", !staff());
+  $("mp3").classList.toggle("hide", !master);
   $("asMaster").classList.toggle("hide", !(master && sb !== main));
   tab = "chats"; closeChat(); subscribe();
 }
@@ -769,6 +790,8 @@ $("photo").onclick = () => $("file").click();
 $("once").onchange = () => { if ($("once").checked) toast("A próxima foto será de visualização única."); };
 $("file").onchange = run(async () => { const f = $("file").files[0]; $("file").value = ""; if (f) await sendPhoto(f); });
 $("mic").onclick = run(startRecord);
+$("mp3").onclick = () => $("mp3File").click();
+$("mp3File").onchange = run(async () => { const f = $("mp3File").files[0]; $("mp3File").value = ""; if (f) await sendMp3(f); });
 $("recSend").onclick = () => stopRecord(false);
 $("recCancel").onclick = () => stopRecord(true);
 $("replyCancel").onclick = () => { S.reply = null; renderReply(); $("text").focus(); };
