@@ -243,3 +243,17 @@ dialog.media .dbody{padding:0;overflow:hidden} dialog.media img{display:block;ma
   .blank .brand{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* barra de personagens do Mestre (só no computador) */
+#rail{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:0;padding:10px 0;background:var(--bg);border-right:1px solid var(--line)}
+#rail[aria-busy]{opacity:.6;pointer-events:none;cursor:progress}
+#rail .cast{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+#rail hr{width:40px;border:0;border-top:1px solid var(--line);margin:4px 0}
+#rail .who{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;width:76px;padding:6px 2px;border:0;border-radius:14px;background:none;color:var(--muted);font:inherit;font-size:11px;cursor:pointer}
+#rail .who span.cut{max-width:100%}
+#rail .who:hover{background:var(--panel);color:var(--txt)}
+#rail .who[aria-current=true]{background:var(--sel,#403258);color:var(--txt);box-shadow:inset 3px 0 0 var(--accent)}
+.pick{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pick:hover,.pick:focus-visible{background:var(--sel,#403258)}
+@media(min-width:761px){#app.railed{grid-template-columns:84px clamp(260px,22vw,340px) minmax(0,1fr)}}
+@media(max-width:760px){#rail{display:none}}

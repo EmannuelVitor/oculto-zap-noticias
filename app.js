@@ -656,7 +656,7 @@ function unsubscribe() { if (S.channel) { sb.removeChannel(S.channel); S.channel
 
 async function enterApp() {
   await loadBase();
-  if (sb === main) master = !!S.me.is_admin;
+  if (sb === main) { master = !!S.me.is_admin; masterId = S.me.id; }
   $("login").classList.add("hide"); $("app").classList.remove("hide");
   $("who").textContent = S.me.display_name;
   $("whoSub").textContent = S.me.is_npc ? "NPC · " + fmtPhone(S.me.username) : S.me.is_admin ? "Mestre" : fmtPhone(S.me.username);
@@ -664,24 +664,93 @@ async function enterApp() {
   $("tabs").classList.toggle("hide", !staff());
   $("mp3").classList.toggle("hide", !master);
   $("asMaster").classList.toggle("hide", !(master && sb !== main));
-  tab = "chats"; closeChat(); subscribe();
+  tab = "chats"; closeChat(); renderRail(); subscribe();
 }
 
-/** Conversa privada como NPC: entra na conta dele (só nesta aba, só na memória). null = volta ao Mestre. */
-async function changeIdentity(npcId, groupId, dmWith) {
-  if (!master) return;
-  let next = main;
-  if (npcId) {
-    const cred = must(await main.rpc("admin_npc_login", { target: npcId }));
-    next = make({ persistSession: false, autoRefreshToken: true, storageKey: "oz-npc-" + npcId });
-    must(await next.auth.signInWithPassword({ email: cred.phone + "@oculto-zap.app", password: cred.password }));
-  }
-  unsubscribe();
-  if (sb !== main) await sb.auth.signOut({ scope: "local" });
-  sb = next; S.speak = {}; S.reply = null; S.cid = null;
-  await enterApp();
-  if (dmWith) await startDm(dmWith); else if (groupId && S.convs[groupId]) await openChat(groupId);
+/* Contas de NPC já abertas nesta aba (só na memória) e a última conversa de cada personagem. */
+const npcClients = new Map(), lastOpen = new Map();
+let masterId = null, switching = false;
+
+async function npcClient(npcId) {
+  const cached = npcClients.get(npcId);
+  if (cached && (await cached.auth.getSession()).data.session) return cached;
+  const cred = must(await main.rpc("admin_npc_login", { target: npcId }));
+  const c = make({ persistSession: false, autoRefreshToken: true, storageKey: "oz-npc-" + npcId });
+  must(await c.auth.signInWithPassword({ email: cred.phone + "@oculto-zap.app", password: cred.password }));
+  npcClients.set(npcId, c);
+  return c;
 }
+
+/** Entra na conta de um NPC (null = volta ao Mestre) e reabre a conversa certa. */
+async function changeIdentity(npcId, groupId, dmWith) {
+  if (!master || switching) return;
+  switching = true; $("rail").setAttribute("aria-busy", "true");
+  try {
+    const next = npcId ? await npcClient(npcId) : main;
+    if (S.cid) lastOpen.set(S.me.id, S.cid);
+    unsubscribe();
+    sb = next; S.speak = {}; S.reply = null; S.cid = null;
+    await enterApp();
+    const back = lastOpen.get(S.me.id);
+    if (dmWith) await startDm(dmWith);
+    else if (groupId && S.convs[groupId]) await openChat(groupId);
+    else if (back && S.convs[back] && matchMedia("(min-width:761px)").matches) await openChat(back);
+  } finally { switching = false; $("rail").removeAttribute("aria-busy"); }
+}
+
+/* ---------------------------------------------------- barra de personagens */
+const cast = () => Object.values(S.profiles).filter(p => p.is_npc).sort((a, b) => a.display_name.localeCompare(b.display_name, "pt-BR"));
+/** Troca de personagem mantendo o grupo aberto, se ele também participar. */
+function goTo(id) {
+  if ($("dlg").open) $("dlg").close();
+  const target = id || masterId;
+  if (!master || target === S.me.id) return;
+  const c = S.convs[S.cid];
+  return changeIdentity(id, c && c.type === "group" ? c.id : null, null);
+}
+function renderRail() {
+  const rail = $("rail"), top = rail.querySelector(".cast")?.scrollTop || 0;
+  rail.classList.toggle("hide", !master); $("app").classList.toggle("railed", master);
+  rail.textContent = "";
+  if (!master) return;
+  const item = (p, text, key, id) => el("button", { type: "button", class: "who", title: text + (key === null ? "" : "  (Alt+" + key + ")"), "aria-label": text, "aria-current": String((id || masterId) === S.me.id), onclick: run(() => goTo(id)) },
+    avatar(p, p.display_name, p.color), el("span", { class: "cut" }, text));
+  const boss = S.profiles[masterId] || { display_name: "Mestre", color: "#c0a5ff" };
+  const list = el("div", { class: "cast" }, ...cast().map((p, i) => item(p, p.display_name, i < 9 ? i + 1 : null, p.id)));
+  rail.append(item(boss, "Mestre", 0, null), el("hr"), list,
+    el("button", { type: "button", class: "who find", title: "Procurar personagem (Ctrl+K)", onclick: run(findCharacter) }, icon("swap"), el("span", {}, "Ctrl+K")));
+  list.scrollTop = top;
+  list.querySelector("[aria-current=true]")?.scrollIntoViewIfNeeded?.(false);
+}
+function findCharacter() {
+  if (!master) return;
+  const q = el("input", { type: "text", placeholder: "Nome ou número do personagem", "aria-label": "Procurar personagem" });
+  const box = el("div", {});
+  const fold = t => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  let found = [];
+  const draw = () => {
+    const boss = S.profiles[masterId];
+    found = [{ p: boss, id: null, name: "Mestre" }, ...cast().map(p => ({ p, id: p.id, name: p.display_name }))]
+      .filter(x => x.p && fold(x.name + " " + x.p.username).includes(fold(q.value.trim())));
+    box.replaceChildren(...found.map(x => el("button", { type: "button", class: "pick", onclick: run(() => goTo(x.id)) },
+      avatar(x.p, x.name, x.p.color), el("span", { class: "grow cut" }, x.name), el("span", { class: "muted small" }, fmtPhone(x.p.username)))));
+    if (!found.length) box.append(el("p", { class: "muted" }, "Nenhum personagem com esse nome."));
+  };
+  q.oninput = draw;
+  q.onkeydown = e => { if (e.key === "Enter" && found.length) { e.preventDefault(); run(goTo)(found[0].id); } };
+  draw();
+  dialog("Ir para personagem", [q, box]);
+  q.focus();
+}
+document.addEventListener("keydown", e => {
+  if (!master || $("app").classList.contains("hide")) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!$("dlg").open) run(findCharacter)(); return; }
+  const n = e.altKey && !e.ctrlKey && !e.metaKey && /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+  if (!n || $("dlg").open) return;
+  const i = Number(n[1]), p = cast()[i - 1];
+  if (i && !p) return;
+  e.preventDefault(); run(goTo)(i ? p.id : null);
+});
 
 async function login(ev) {
   ev.preventDefault();
@@ -698,7 +767,7 @@ async function login(ev) {
 
 async function logout() {
   unsubscribe();
-  if (sb !== main) await sb.auth.signOut({ scope: "local" });
+  for (const c of npcClients.values()) await c.auth.signOut({ scope: "local" });
   await main.auth.signOut({ scope: "local" });
   location.reload();
 }
