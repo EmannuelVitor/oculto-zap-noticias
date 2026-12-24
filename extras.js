@@ -91,6 +91,7 @@ async function cropDialog(file) {
 }
 function profileDialog() {
   const me = S.me;
+  if (me.is_spectator) return dialog("Modo espectador", [el("p", {}, "Você acompanha os grupos e a Cidade, sem enviar nada.")]);
   let color = me.color;
   const nm = field("Nome de exibição", { value: me.display_name, maxLength: 30 }), bio = field("Recado", { value: me.bio || "", maxLength: 80 });
   const notif = !("Notification" in window) ? null : Notification.permission === "granted" ? el("p", { class: "muted small" }, "Avisos no computador ativados (com o site aberto).")
@@ -135,11 +136,16 @@ function adminDialog(result = "") {
   }, "primary");
   const users = Object.values(S.profiles).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   dialog("Painel do mestre", [
+    el("h3", {}, "Espectador"), el("p", { class: "muted small" }, "Lê todos os grupos e a Cidade. Não envia nada e não vê conversas privadas."),
+    block(btn("Criar conta de espectador", async () => {
+      const r = must(await main.rpc("admin_create_spectator", { dname: "Espectador" }));
+      await reloadProfiles(); adminDialog("Espectador: " + fmtPhone(r.phone) + "  senha: " + r.password);
+    })),
     el("h3", {}, "Criar contas"), block(qty, num), block(nm, pw), block(create),
     el("p", { class: "muted small" }, "Anote as senhas na hora: elas não aparecem de novo."), out,
     el("h3", {}, "Perfis (" + users.length + ")"),
     ...users.map(u => el("div", { class: "person" }, avatar(u, u.display_name, u.color),
-      el("span", { class: "grow" }, el("span", { class: "cut" }, u.display_name), el("span", { class: "cut muted small" }, fmtPhone(u.username) + (u.is_admin ? " · Mestre" : u.is_npc ? " · NPC" : ""))),
+      el("span", { class: "grow" }, el("span", { class: "cut" }, u.display_name), el("span", { class: "cut muted small" }, fmtPhone(u.username) + (u.is_admin ? " · Mestre" : u.is_npc ? " · NPC" : u.is_spectator ? " · Espectador" : ""))),
       u.is_admin ? null : btn("Senha", () => {
         const np = field("Nova senha (vazio = aleatória)", { maxLength: 40 });
         dialog("Nova senha para " + u.display_name, [block(np)], [btn("Definir", async () => { const r = must(await main.rpc("admin_set_password", { target: u.id, pw: np.value })); adminDialog(fmtPhone(u.username) + "  nova senha: " + r); }, "primary")]);
@@ -181,7 +187,7 @@ async function loadCity() {
     const card = e => el("article", { class: "card story" + (old(e) ? " dim" : "") },
       el("div", { class: "row" }, el("span", { class: "grow small" }, fmtWhenFull(e.starts_at)), staff() ? removeBtn("events", e.id, "o evento \"" + e.title + "\"") : null),
       el("h4", {}, e.title), e.description ? el("p", {}, e.description) : null,
-      mine.has(e.id) ? btn("Remover do meu calendário", async () => { must(await sb.from("event_follows").delete().eq("event_id", e.id)); await loadCity(); })
+      S.me.is_spectator ? null : mine.has(e.id) ? btn("Remover do meu calendário", async () => { must(await sb.from("event_follows").delete().eq("event_id", e.id)); await loadCity(); })
         : old(e) ? null : btn("Adicionar ao meu calendário", async () => { must(await sb.from("event_follows").insert({ event_id: e.id })); await loadCity(); }));
     const group = (t, l) => l.length ? [el("h3", {}, t), ...l.map(card)] : [];
     nodes = [...group("Meu calendário", items.filter(e => mine.has(e.id))), ...group("Eventos disponíveis", items.filter(e => !mine.has(e.id) && !old(e))), ...group("Passados", items.filter(e => !mine.has(e.id) && old(e)).reverse())];
@@ -312,7 +318,7 @@ function notify(m) {
 }
 async function beat() {
   if (!S.me) return;
-  await sb.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", S.me.id);
+  if (!S.me.is_spectator) await sb.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", S.me.id);
   const fresh = (await sb.from("profiles").select("*")).data;
   if (fresh) { fresh.forEach(p => { S.profiles[p.id] = p; }); if (S.cid) renderChat(); }
 }

@@ -495,7 +495,7 @@ function viewImage(src, onClose) {
   dialog("Foto", [el("img", { src, alt: "Foto ampliada" })]); d.classList.add("media");
   if (onClose) d.onclose = () => { if (d.open) return; d.onclose = null; d.textContent = ""; onClose(); };
 }
-const people = () => Object.values(S.profiles).filter(p => p.id !== S.me.id && (!p.is_npc || staff())).sort((a, b) => name(a.id).localeCompare(name(b.id)));
+const people = () => Object.values(S.profiles).filter(p => p.id !== S.me.id && !p.is_spectator && (!p.is_npc || staff())).sort((a, b) => name(a.id).localeCompare(name(b.id)));
 /** kind: "button" abre algo, "label" marca uma caixa, "div" só mostra. */
 const personRow = (kind, p, props, ...right) => el(kind, { class: "person", ...props }, personAvatar(p.id),
   el("span", { class: "grow" }, el("span", { class: "cut" }, name(p.id)), el("span", { class: "cut muted small" }, fmtPhone(p.username))), staff() && p.is_npc ? el("span", { class: "tag" }, "NPC") : null, ...right);
@@ -652,6 +652,7 @@ async function enterApp() {
   $("whoSub").textContent = S.me.is_npc ? "NPC · " + fmtPhone(S.me.username) : S.me.is_admin ? "Mestre" : fmtPhone(S.me.username);
   $("meAv").replaceChildren(avatar(S.me, S.me.display_name, S.me.color));
   $("tabs").classList.remove("hide");
+  document.body.classList.toggle("spectator", !!S.me.is_spectator);
   $("mp3").classList.toggle("hide", !master);
   $("asMaster").classList.toggle("hide", !(master && sb !== main));
   tab = "chats"; closeChat(); renderRail(); subscribe(); onEnter();
