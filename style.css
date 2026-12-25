@@ -264,6 +264,14 @@ body.spectator .bub .soft{pointer-events:none;font-size:0}
 body.spectator .bub .soft::after{content:"Foto de visualização única";font-size:13px}
 body.spectator #chat footer::after{content:"Modo espectador: somente leitura";display:block;text-align:center;padding:12px;color:var(--muted);font-size:13px}
 
+/* cenas */
+.choices{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px}
+.choice{border:1px solid var(--accent);border-radius:10px;background:none;color:var(--txt);font:inherit;padding:8px 12px;cursor:pointer;text-align:left}
+.choice:hover{background:var(--sel,#403258)}
+.choice:disabled{opacity:.5;cursor:progress}
+.scene{display:flex;align-items:center;gap:8px}
+#dlg textarea,#dlg select{width:100%;font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
+
 /* avisos do Mestre */
 #rail .bell{position:relative}
 #rail .bell svg{width:22px;height:22px}

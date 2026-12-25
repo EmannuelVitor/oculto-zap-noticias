@@ -150,6 +150,7 @@ async function openChat(cid) {
   if (S.cid !== cid) { S.reply = null; toggleSearch(false); $("text").value = ""; fitText(); $("mentions").classList.add("hide"); }
   S.cid = cid;
   const [msgs, views] = [await fetchMsgs(cid), must(await sb.from("message_views").select("*"))];
+  await loadRuns(cid);
   if (S.cid !== cid) return;     // trocou de conversa enquanto carregava
   S.msgs = msgs; S.onceViews = views;
   setTab("chats");
@@ -284,8 +285,8 @@ function renderChat(toEnd) {
     if (fmtDate(m.created_at) !== day) { day = fmtDate(m.created_at); prev = null; const d = fmtDay(m.created_at); put("dia " + day, d, () => el("div", { class: "day" }, d)); }
     const first = !prev || prev.kind === "system" || prev.sender_id !== m.sender_id || new Date(m.created_at) - new Date(prev.created_at) > 5 * 60000;
     const p = S.profiles[m.sender_id], r = m.reply_to && S.msgs.find(x => x.id === m.reply_to);
-    const sig = JSON.stringify([c.id, S.me.id, staff(), m, first, name(m.sender_id), p?.color, p?.avatar_path, p?.is_npc, r && [name(r.sender_id), preview(r)], (m.mentions || []).map(label), m.kind === "once" && onceOpened(m)]);
-    put(m.id, sig, () => bubble(m, group, first));
+    const sig = JSON.stringify([c.id, S.me.id, staff(), m, first, name(m.sender_id), p?.color, p?.avatar_path, p?.is_npc, r && [name(r.sender_id), preview(r)], (m.mentions || []).map(label), m.kind === "once" && onceOpened(m), sceneSig(m)]);
+    put(m.id, sig, () => sceneDecorate(bubble(m, group, first), m));
     prev = m;
   }
   if (!count) put("vazio", q, () => el("div", { class: "blank" }, icon(q ? "search" : "chat"), el("strong", {}, q ? "Nada encontrado" : "Nenhuma mensagem ainda"), el("p", {}, q ? "Tente outra palavra." : "Escreva a primeira mensagem desta conversa.")));
@@ -633,6 +634,7 @@ function subscribe() {
       if (p.eventType === "DELETE") { S.msgs = S.msgs.filter(m => m.id !== p.old.id); if (S.cid) renderChat(); soon(); return; }
       if (!S.convs[p.new.conversation_id]) return soon();
       addMsg(p.new);
+      if (p.eventType === "INSERT" && p.new.conversation_id === S.cid) run(async () => { await loadRuns(S.cid); if (S.cid) renderChat(); })();
       if (p.eventType === "INSERT") notify(p.new);
       if (p.new.conversation_id === S.cid && !document.hidden) markRead();
     })
@@ -712,7 +714,8 @@ function renderRail() {
   const total = notices.reduce((n, x) => n + x.unread, 0);
   const bell = el("button", { type: "button", class: "who bell", title: "Avisos (mensagens não lidas)", "aria-label": "Avisos: " + total + " não lidas", onclick: run(showNotices) },
     icon("bell"), el("span", {}, "Avisos"), total ? el("b", { class: "count" }, total > 99 ? "99+" : String(total)) : null);
-  rail.append(bell, item(boss, "Mestre", 0, null), el("hr"), list,
+  const scenes = el("button", { type: "button", class: "who bell", title: "Cenas roteirizadas", onclick: run(scenesDialog) }, icon("news"), el("span", {}, "Cenas"));
+  rail.append(bell, scenes, item(boss, "Mestre", 0, null), el("hr"), list,
     el("button", { type: "button", class: "who find", title: "Procurar personagem (Ctrl+K)", onclick: run(findCharacter) }, icon("swap"), el("span", {}, "Ctrl+K")));
   list.scrollTop = top;
   list.querySelector("[aria-current=true]")?.scrollIntoViewIfNeeded?.(false);
