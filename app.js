@@ -653,6 +653,7 @@ async function enterApp() {
   $("meAv").replaceChildren(avatar(S.me, S.me.display_name, S.me.color));
   $("tabs").classList.remove("hide");
   document.body.classList.toggle("spectator", !!S.me.is_spectator);
+  watchNotices();
   $("mp3").classList.toggle("hide", !master);
   $("asMaster").classList.toggle("hide", !(master && sb !== main));
   tab = "chats"; closeChat(); renderRail(); subscribe(); onEnter();
@@ -708,10 +709,52 @@ function renderRail() {
     avatar(p, p.display_name, p.color), el("span", { class: "cut" }, text));
   const boss = S.profiles[masterId] || { display_name: "Mestre", color: "#c0a5ff" };
   const list = el("div", { class: "cast" }, ...cast().map((p, i) => item(p, p.display_name, i < 9 ? i + 1 : null, p.id)));
-  rail.append(item(boss, "Mestre", 0, null), el("hr"), list,
+  const total = notices.reduce((n, x) => n + x.unread, 0);
+  const bell = el("button", { type: "button", class: "who bell", title: "Avisos (mensagens não lidas)", "aria-label": "Avisos: " + total + " não lidas", onclick: run(showNotices) },
+    icon("bell"), el("span", {}, "Avisos"), total ? el("b", { class: "count" }, total > 99 ? "99+" : String(total)) : null);
+  rail.append(bell, item(boss, "Mestre", 0, null), el("hr"), list,
     el("button", { type: "button", class: "who find", title: "Procurar personagem (Ctrl+K)", onclick: run(findCharacter) }, icon("swap"), el("span", {}, "Ctrl+K")));
   list.scrollTop = top;
   list.querySelector("[aria-current=true]")?.scrollIntoViewIfNeeded?.(false);
+}
+/* avisos: não lidas do Mestre e de todos os NPCs (o servidor só responde ao Mestre) */
+let notices = [], noticeTimer;
+async function loadNotices() {
+  if (!master) return;
+  const { data, error } = await main.rpc("admin_unread");
+  if (error) return;
+  const changed = JSON.stringify(data) !== JSON.stringify(notices);
+  notices = data || [];
+  if (changed) renderRail();
+}
+function watchNotices() {
+  clearInterval(noticeTimer);
+  if (!master) { notices = []; return; }
+  noticeTimer = setInterval(() => { if (!document.hidden) loadNotices(); }, 15000);
+  loadNotices();
+}
+async function openNotice(n) {
+  $("dlg").close();
+  const id = n.character_id === masterId ? null : n.character_id;
+  if (n.character_id === S.me.id) { setTab("chats"); await openChat(n.conversation_id); }
+  else await changeIdentity(id, n.conversation_id, null);
+  setTab("chats");
+  setTimeout(loadNotices, 1500);
+}
+async function showNotices() {
+  await loadNotices();
+  const rows = notices.map(n => {
+    const who = S.profiles[n.character_id], from = S.profiles[n.last_sender];
+    const where = n.conv_type === "group" ? n.conv_name || "Grupo" : S.profiles[n.peer_id]?.display_name || "Conversa privada";
+    const text = n.last_body || (n.last_kind === "audio" ? "Áudio" : "Foto");
+    return el("button", { type: "button", class: "pick", onclick: run(() => openNotice(n)) },
+      avatar(who, who?.display_name || "?", who?.color),
+      el("span", { class: "grow" },
+        el("span", { class: "cut strong" }, where + " · para " + (n.character_id === masterId ? "Mestre" : who?.display_name || "?")),
+        el("span", { class: "cut muted small" }, (from?.display_name || "?") + ": " + text)),
+      el("span", { class: "muted small" }, fmtTime(n.last_at)), el("b", { class: "count" }, String(n.unread)));
+  });
+  dialog("Avisos", rows.length ? rows : [el("p", { class: "muted" }, "Nenhuma mensagem nova.")]);
 }
 function findCharacter() {
   if (!master) return;

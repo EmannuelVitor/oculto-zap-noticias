@@ -264,6 +264,13 @@ body.spectator .bub .soft{pointer-events:none;font-size:0}
 body.spectator .bub .soft::after{content:"Foto de visualização única";font-size:13px}
 body.spectator #chat footer::after{content:"Modo espectador: somente leitura";display:block;text-align:center;padding:12px;color:var(--muted);font-size:13px}
 
+/* avisos do Mestre */
+#rail .bell{position:relative}
+#rail .bell svg{width:22px;height:22px}
+.count{min-width:18px;padding:0 5px;border-radius:9px;background:var(--danger,#ef4444);color:#fff;font-size:11px;line-height:18px;text-align:center}
+#rail .bell .count{position:absolute;top:2px;right:14px}
+.pick .grow{display:flex;flex-direction:column;min-width:0;text-align:left}
+
 /* funções trazidas do celular */
 #stories{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 .mebtn{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:2px;border-radius:10px;min-width:0}
