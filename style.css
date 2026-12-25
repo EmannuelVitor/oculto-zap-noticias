@@ -270,6 +270,8 @@ body.spectator #chat footer::after{content:"Modo espectador: somente leitura";di
 .choice:hover{background:var(--sel,#403258)}
 .choice:disabled{opacity:.5;cursor:progress}
 .scene{display:flex;align-items:center;gap:8px}
+.rank{flex:none;min-width:58px;font-size:12px;color:var(--accent)}
+.fala{white-space:pre-wrap;background:var(--card,#232533);border-radius:12px;padding:10px 12px}
 #dlg textarea,#dlg select{width:100%;font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
 
 /* avisos do Mestre */
