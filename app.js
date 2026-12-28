@@ -711,23 +711,26 @@ function renderRail() {
     avatar(p, p.display_name, p.color), el("span", { class: "cut" }, text));
   const boss = S.profiles[masterId] || { display_name: "Mestre", color: "#c0a5ff" };
   const list = el("div", { class: "cast" }, ...cast().map((p, i) => item(p, p.display_name, i < 9 ? i + 1 : null, p.id)));
-  const total = notices.reduce((n, x) => n + x.unread, 0);
+  const total = notices.reduce((n, x) => n + x.unread, 0) + gains.length;
   const bell = el("button", { type: "button", class: "who bell", title: "Avisos (mensagens não lidas)", "aria-label": "Avisos: " + total + " não lidas", onclick: run(showNotices) },
     icon("bell"), el("span", {}, "Avisos"), total ? el("b", { class: "count" }, total > 99 ? "99+" : String(total)) : null);
   const scenes = el("button", { type: "button", class: "who bell", title: "Cenas roteirizadas", onclick: run(scenesDialog) }, icon("news"), el("span", {}, "Cenas"));
-  rail.append(bell, scenes, item(boss, "Mestre", 0, null), el("hr"), list,
+  const bonds = el("button", { type: "button", class: "who bell", title: "Vínculos e pontos de história", onclick: run(bondsDialog) }, icon("swap"), el("span", {}, "Vínculos"));
+  rail.append(bell, scenes, bonds, item(boss, "Mestre", 0, null), el("hr"), list,
     el("button", { type: "button", class: "who find", title: "Procurar personagem (Ctrl+K)", onclick: run(findCharacter) }, icon("swap"), el("span", {}, "Ctrl+K")));
   list.scrollTop = top;
   list.querySelector("[aria-current=true]")?.scrollIntoViewIfNeeded?.(false);
 }
 /* avisos: não lidas do Mestre e de todos os NPCs (o servidor só responde ao Mestre) */
-let notices = [], noticeTimer;
+let notices = [], gains = [], noticeTimer;
 async function loadNotices() {
   if (!master) return;
   const { data, error } = await main.rpc("admin_unread");
   if (error) return;
-  const changed = JSON.stringify(data) !== JSON.stringify(notices);
-  notices = data || [];
+  const got = await main.from("bond_log").select("*").eq("seen", false).order("created_at", { ascending: false });
+  const fresh = got.data || [];
+  const changed = JSON.stringify(data) !== JSON.stringify(notices) || JSON.stringify(fresh) !== JSON.stringify(gains);
+  notices = data || []; gains = fresh;
   if (changed) renderRail();
 }
 function watchNotices() {
@@ -757,6 +760,13 @@ async function showNotices() {
         el("span", { class: "cut muted small" }, (from?.display_name || "?") + ": " + text)),
       el("span", { class: "muted small" }, fmtTime(n.last_at)), el("b", { class: "count" }, String(n.unread)));
   });
+  const points = gains.map(g => el("div", { class: "scene" }, el("span", { class: "grow" },
+    el("span", { class: "cut strong" }, (S.profiles[g.player_id]?.display_name || "?") + " · " + (g.points > 0 ? "+" : "") + g.points + " com " + (S.profiles[g.npc_id]?.display_name || "?")),
+    el("span", { class: "muted small" }, g.note || "")), el("span", { class: "muted small" }, fmtTime(g.created_at))));
+  if (points.length) rows.push(el("h3", {}, "Pontos ganhos"), ...points, btn("Marcar pontos como vistos", async () => {
+    for (const g of gains) must(await main.from("bond_log").update({ seen: true }).eq("id", g.id));
+    await loadNotices(); await showNotices();
+  }));
   dialog("Avisos", rows.length ? rows : [el("p", { class: "muted" }, "Nenhuma mensagem nova.")]);
 }
 function findCharacter() {
