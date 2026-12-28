@@ -289,6 +289,13 @@ body.spectator #chat footer::after{content:"Modo espectador: somente leitura";di
 #vn .vn-line.narration{font-style:italic;color:var(--muted)}
 #vn .vn-more{display:block;text-align:right;font-size:11px;color:var(--muted)}
 
+#vn[open]{animation:vn-in .5s ease}
+@keyframes vn-in{from{opacity:0}to{opacity:1}}
+#vn .vn-bg{transition:opacity .5s ease}
+#vn .vn-bg.out{opacity:0}
+#vn .vn-panel{transition:opacity .35s ease}
+#vn .vn-panel.out{opacity:0}
+@media(prefers-reduced-motion:reduce){#vn[open]{animation:none}#vn .vn-bg,#vn .vn-panel{transition:none}}
 #vn .vn-pts{display:none}
 #vn.pts .vn-pts{display:inline;color:var(--accent)}
 #vn [aria-pressed="true"]{border-color:var(--accent)}

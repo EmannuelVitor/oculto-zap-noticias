@@ -5,11 +5,18 @@ function vnOpen({ title: heading, speaker, steps, choices, onChoose, extra }) {
   if (!box) { box = document.createElement("dialog"); box.id = "vn"; document.body.append(box); }
   box.classList.remove("pts");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const bg = el("img", { class: "vn-bg hide", alt: "" }), who = el("strong", { class: "vn-who" }), line = el("p", { class: "vn-line", "aria-live": "polite" });
+  const bg = el("img", { class: "vn-bg out", alt: "" }), who = el("strong", { class: "vn-who" }), line = el("p", { class: "vn-line", "aria-live": "polite" });
   const opts = el("div", { class: "vn-choices" }), more = el("span", { class: "vn-more" }, "clique para continuar");
   const panel = el("div", { class: "vn-panel", tabIndex: 0 }, who, line, more);
   box.replaceChildren(bg, el("div", { class: "vn-top" }, el("span", { class: "cut" }, heading), ...(extra || []), el("button", { type: "button", class: "soft", onclick: () => box.close() }, "Fechar")), opts, panel);
-  let queue = [], list = [], timer = null, full = "";
+  let queue = [], list = [], timer = null, auto = null, busy = false, full = "";
+  // fade out da imagem atual, troca, fade in da próxima
+  const show = url => new Promise(done => {
+    if (bg.getAttribute("src") === url) return done();
+    const swap = () => { bg.onload = bg.onerror = () => { bg.classList.remove("out"); setTimeout(done, still ? 0 : 500); }; bg.src = url; };
+    const had = bg.hasAttribute("src");
+    bg.classList.add("out"); setTimeout(swap, had && !still ? 500 : 0);
+  });
   const finish = () => { clearInterval(timer); timer = null; line.textContent = full; after(); };
   const after = () => {
     more.classList.toggle("hide", !queue.length);
@@ -21,10 +28,21 @@ function vnOpen({ title: heading, speaker, steps, choices, onChoose, extra }) {
     }) }, c.label ?? c, c.pts ? el("span", { class: "vn-pts" }, "  (" + c.pts + ")") : "")));
     if (!list.length) opts.replaceChildren(el("button", { type: "button", class: "choice", onclick: () => box.close() }, "Fim da cena"));
   };
-  const advance = () => {
+  const advance = async () => {
+    if (busy) return;
+    clearTimeout(auto);
     if (timer) return finish();
     let s = queue.shift();
-    while (s && s.image) { bg.src = s.image; bg.classList.remove("hide"); s = queue.shift(); }
+    while (s && s.image) {
+      busy = true; opts.textContent = ""; panel.classList.add("out");
+      await show(s.image);
+      busy = false;
+      if (!panel.isConnected || !box.open) return;
+      // imagens em sequência, sem fala entre elas, passam sozinhas (ou com um clique)
+      if (queue[0]?.image) { auto = setTimeout(advance, 1600); return; }
+      s = queue.shift();
+    }
+    panel.classList.remove("out");
     if (!s) return after();
     const narration = /^\(.*\)$/s.test(s.text);
     who.textContent = narration ? "" : speaker; line.classList.toggle("narration", narration);
@@ -40,7 +58,8 @@ function vnOpen({ title: heading, speaker, steps, choices, onChoose, extra }) {
   };
   panel.onclick = () => { if (queue.length || timer) advance(); };
   panel.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); panel.click(); } };
-  box.onclose = () => clearInterval(timer);
+  bg.onclick = () => panel.onclick();
+  box.onclose = () => { clearInterval(timer); clearTimeout(auto); };
   if (!box.open) box.showModal();
   panel.focus();
   load({ steps, choices });

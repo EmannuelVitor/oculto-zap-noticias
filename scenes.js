@@ -63,7 +63,7 @@ function parseScene(src) {
   if (!start) throw new Error("Escreva o roteiro da cena.");
   for (const [id, n] of Object.entries(nodes)) {
     n.text = n.text.trim();
-    if (!n.text) throw new Error("O trecho [" + id + "] está sem fala.");
+    if (!n.text && !(n.image && n.next)) throw new Error("O trecho [" + id + "] está sem fala.");
     if (n.choices.length > 4) throw new Error("O trecho [" + id + "] tem mais de 4 escolhas.");
     for (const c of n.choices) if (c.to && !nodes[c.to]) throw new Error("Não existe o trecho [" + c.to + "].");
     if (n.next && !nodes[n.next]) throw new Error("Não existe o trecho [" + n.next + "].");
