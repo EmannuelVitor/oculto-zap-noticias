@@ -82,14 +82,32 @@ async function bondsDialog() {
   const who = el("select", { "aria-label": "Jogador" }, ...players().map(p => el("option", { value: p.id }, p.display_name)));
   const npc = el("select", { "aria-label": "NPC" }, ...cast().map(p => el("option", { value: p.id }, p.display_name)));
   const note = field("Motivo (opcional)", { maxLength: 100 }), box = el("div", {});
-  const draw = () => box.replaceChildren(bondBar(sum(who.value, npc.value, "app"), sum(who.value, npc.value, "story")));
+  // edição direta: nível e progresso de cada metade, gravados como ajuste no histórico
+  const level = el("select", { "aria-label": "Nível de relacionamento" }, ...Array.from({ length: MAX_RANK + 1 }, (_, i) => el("option", { value: String(i) }, "Rank " + i + (rankNote(i) ? " · " + rankNote(i) : ""))));
+  const num = label => el("input", { type: "number", min: 0, max: 60, step: 1, "aria-label": label });
+  const hist = num("Progresso em História"), app = num("Progresso no App");
+  const draw = () => {
+    const a = sum(who.value, npc.value, "app"), h = sum(who.value, npc.value, "story"), r = rankOf(a, h);
+    box.replaceChildren(bondBar(a, h));
+    level.value = String(r); app.value = Math.max(0, a - r * PER_RANK); hist.value = Math.max(0, h - r * PER_RANK);
+  };
+  const save = btn("Salvar nível", async () => {
+    if (!who.value || !npc.value) return;
+    const base = Number(level.value) * PER_RANK, clamp = v => Math.max(0, Math.min(60, Math.round(Number(v) || 0)));
+    const rows = [["story", hist], ["app", app]].map(([source, input]) => ({ player_id: who.value, npc_id: npc.value, source,
+      points: base + clamp(input.value) - sum(who.value, npc.value, source), note: "Nível definido pelo Mestre", seen: true })).filter(r => r.points);
+    if (rows.length) { for (const r of rows) { must(await main.from("bond_log").insert(r)); log.push(r); } }
+    draw(); toast("Nível salvo.");
+  }, "primary");
   who.onchange = npc.onchange = draw; draw();
   const give = n => btn((n > 0 ? "+" : "") + n, async () => {
     if (!who.value || !npc.value) return;
     const row = { player_id: who.value, npc_id: npc.value, source: "story", points: n, note: note.value.trim() || null, seen: true };
     must(await main.from("bond_log").insert(row)); log.push(row); note.value = ""; draw(); toast("Pontos de história registrados.");
   });
-  dialog("Vínculos", [who, npc, box, el("p", { class: "muted small" }, "Pontos pela ação na história:"), note, block(give(1), give(2), give(3), give(-1))]);
+  dialog("Vínculos", [who, npc, box,
+    el("h3", {}, "Definir nível"), level, el("div", { class: "row wrap" }, el("label", { class: "half" }, "História", hist), el("label", { class: "half" }, "App", app)), block(save),
+    el("h3", {}, "Pontos pela ação na história"), note, block(give(1), give(2), give(3), give(-1))]);
 }
 async function scenesDialog() {
   const list = must(await main.from("scenes").select("*").order("created_at"));
