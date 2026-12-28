@@ -12,14 +12,19 @@ function bondBar(app, story) {
   return el("div", { class: "bond" }, el("strong", {}, "Rank " + rank + (rankNote(rank) ? " · " + rankNote(rank) : "")), half("História", story), half("App", app));
 }
 /* na conversa privada com um NPC, o jogador vê a própria barra */
+// o servidor manda só o rank e cada lado em terços (0 a 3): nenhum ponto chega ao jogador
+function rankBar(t) {
+  const half = (label, v) => el("div", { class: "half" }, el("small", {}, label), el("progress", { max: 3, value: v, "aria-label": label }));
+  return el("div", { class: "bond" }, el("strong", {}, "Rank " + t.rank + (rankNote(t.rank) ? " · " + rankNote(t.rank) : "")),
+    half("História", t.story), half("App", t.app));
+}
 async function loadBond(cid) {
   $("bond")?.remove();
   const c = S.convs[cid], other = c && c.type === "dm" ? S.profiles[others(cid)[0]] : null;
   if (!other?.is_npc || S.me.is_npc || master || S.me.is_spectator) return;
-  const { data } = await sb.rpc("my_bond", { p_npc: other.id });
-  const t = data?.[0];
-  if (!t || S.cid !== cid) return;
-  const bar = bondBar(t.app, t.story); bar.id = "bond"; $("bond")?.remove(); $("stage").before(bar);
+  const { data, error } = await sb.rpc("my_rank", { p_npc: other.id });
+  if (error || !data?.[0] || S.cid !== cid) return;
+  const bar = rankBar(data[0]); bar.id = "bond"; $("bond")?.remove(); $("stage").before(bar);
 }
 
 async function loadRuns(cid) {
@@ -30,12 +35,8 @@ async function loadRuns(cid) {
 const sceneSig = m => { const r = runs.get(m.id); return r ? r.id + r.node : ""; };
 function sceneDecorate(node, m) {
   const r = runs.get(m.id);
-  if (r) (node.querySelector(".bub") || node).append(el("div", { class: "choices" }, ...r.options.map((label, i) =>
-    el("button", { type: "button", class: "choice", onclick: run(async e => {
-      const all = e.target.parentNode.querySelectorAll("button"); all.forEach(b => b.disabled = true);
-      try { must(await sb.rpc("scene_choose", { p_run: r.id, p_choice: i })); await openChat(S.cid); }
-      finally { all.forEach(b => b.disabled = false); }
-    }) }, label))));
+  if (r) (node.querySelector(".bub") || node).append(el("div", { class: "choices" },
+    el("button", { type: "button", class: "choice", onclick: run(() => vnPlay(r)) }, "Abrir cena")));
   return node;
 }
 
@@ -114,7 +115,7 @@ async function scenesDialog() {
   const done = must(await main.from("scene_runs").select("*").order("created_at", { ascending: false }).limit(20));
   // agrupadas por NPC, em ordem de rank; o Mestre abre qualquer uma, a qualquer hora
   const row = s => el("div", { class: "scene" }, el("span", { class: "rank" }, s.rank ? "Rank " + s.rank : "Avulsa"), el("span", { class: "grow cut" }, el("strong", {}, s.title)),
-    btn("Ver", () => scenePreview(s)), btn("Liberar", () => sceneUnlock(s)), btn("Editar", () => sceneEditor(s)));
+    btn("Ver", () => vnPreview(s)), btn("Liberar", () => sceneUnlock(s)), btn("Editar", () => sceneEditor(s)));
   const byNpc = [...new Set(list.map(s => s.npc_id))].sort((a, b) => pname(a).localeCompare(pname(b), "pt-BR"));
   dialog("Cenas", [
     block(btn("Nova cena", () => sceneEditor(), "primary")),
