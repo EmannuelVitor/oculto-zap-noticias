@@ -3,6 +3,7 @@
 function vnOpen({ title: heading, speaker, steps, choices, onChoose, extra }) {
   let box = document.getElementById("vn");
   if (!box) { box = document.createElement("dialog"); box.id = "vn"; document.body.append(box); }
+  box.classList.remove("pts");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const bg = el("img", { class: "vn-bg hide", alt: "" }), who = el("strong", { class: "vn-who" }), line = el("p", { class: "vn-line", "aria-live": "polite" });
   const opts = el("div", { class: "vn-choices" }), more = el("span", { class: "vn-more" }, "clique para continuar");
@@ -17,7 +18,7 @@ function vnOpen({ title: heading, speaker, steps, choices, onChoose, extra }) {
       opts.querySelectorAll("button").forEach(b => b.disabled = true);
       try { const next = await onChoose(i); opts.textContent = ""; load(next); }
       finally { opts.querySelectorAll("button").forEach(b => b.disabled = false); }
-    }) }, c)));
+    }) }, c.label ?? c, c.pts ? el("span", { class: "vn-pts" }, "  (" + c.pts + ")") : "")));
     if (!list.length) opts.replaceChildren(el("button", { type: "button", class: "choice", onclick: () => box.close() }, "Fim da cena"));
   };
   const advance = () => {
@@ -73,13 +74,13 @@ function vnPreview(s) {
   const at = id => {
     const steps = []; let node, k = id;
     for (let i = 0; k && i < 20; i++) { node = s.script.nodes[k]; if (node.image) steps.push({ image: mediaUrl(node.image) }); steps.push({ text: node.text }); k = node.next; }
-    return { steps, list: node.choices, choices: node.choices.map(c => c.label + (c.points ? "  (" + (c.points > 0 ? "+" : "") + c.points + ")" : "")) };
+    return { steps, list: node.choices, choices: node.choices.map(c => ({ label: c.label, pts: c.points ? (c.points > 0 ? "+" : "") + c.points : "" })) };
   };
   let cur = at(s.script.start);
   if ($("dlg").open) $("dlg").close();
   vnOpen({
     title: s.title + " · ensaio", speaker: pname(s.npc_id), steps: cur.steps, choices: cur.choices,
     onChoose: async i => { const to = cur.list[i].to; cur = to ? at(to) : { steps: [], list: [], choices: [] }; return cur; },
-    extra: [el("button", { type: "button", class: "soft", onclick: () => { document.getElementById("vn").close(); run(scenePreview)(s); } }, "Trechos")],
+    extra: [el("button", { type: "button", class: "soft", "aria-pressed": "false", onclick: e => e.currentTarget.setAttribute("aria-pressed", document.getElementById("vn").classList.toggle("pts")) }, "Pontos"), el("button", { type: "button", class: "soft", onclick: () => { document.getElementById("vn").close(); run(scenePreview)(s); } }, "Trechos")],
   });
 }
