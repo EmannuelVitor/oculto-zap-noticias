@@ -716,7 +716,8 @@ function renderRail() {
     icon("bell"), el("span", {}, "Avisos"), total ? el("b", { class: "count" }, total > 99 ? "99+" : String(total)) : null);
   const scenes = el("button", { type: "button", class: "who bell", title: "Cenas roteirizadas", onclick: run(scenesDialog) }, icon("news"), el("span", {}, "Cenas"));
   const bonds = el("button", { type: "button", class: "who bell", title: "Vínculos e pontos de história", onclick: run(bondsDialog) }, icon("swap"), el("span", {}, "Vínculos"));
-  rail.append(bell, scenes, bonds, item(boss, "Mestre", 0, null), el("hr"), list,
+  const tarot = el("button", { type: "button", class: "who bell", title: "Sorte dos personagens", onclick: run(luckDialog) }, icon("swap"), el("span", {}, "Tarot"));
+  rail.append(bell, scenes, bonds, tarot, item(boss, "Mestre", 0, null), el("hr"), list,
     el("button", { type: "button", class: "who find", title: "Procurar personagem (Ctrl+K)", onclick: run(findCharacter) }, icon("swap"), el("span", {}, "Ctrl+K")));
   list.scrollTop = top;
   list.querySelector("[aria-current=true]")?.scrollIntoViewIfNeeded?.(false);
